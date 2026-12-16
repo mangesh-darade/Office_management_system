@@ -900,3 +900,21 @@ $route['meals/settings'] = 'meals/settings';
 $route['meals/history'] = 'meals/history';
 $route['meals/all_orders'] = 'meals/all_orders';
 $route['meals/export'] = 'meals/export';
+
+// Master MCP OAuth (claude.ai connector login)
+$route['\.well-known/oauth-protected-resource(/.*)?'] = 'mcp_oauth/resource_metadata';
+$route['\.well-known/oauth-authorization-server(/.*)?'] = 'mcp_oauth/server_metadata';
+$route['oauth/register'] = 'mcp_oauth/register';
+$route['oauth/authorize'] = 'mcp_oauth/authorize';
+$route['oauth/token'] = 'mcp_oauth/token';
+$route['oauth/revoke'] = 'mcp_oauth/revoke';
+
+// Master MCP admin screen
+$route['mcp-settings'] = 'mcp_settings/index';
+$route['mcp-settings/generate-token'] = 'mcp_settings/generate_token';
+$route['mcp-settings/revoke-token'] = 'mcp_settings/revoke_token';
+$route['mcp-settings/save-options'] = 'mcp_settings/save_options';
+$route['mcp-settings/revoke-app'] = 'mcp_settings/revoke_app';
+
+// Master data MCP server (bearer token auth)
+$route['api/mcp'] = 'mcp_master/index';

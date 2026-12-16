@@ -26,6 +26,10 @@ Options -MultiViews
 <IfModule mod_rewrite.c>
     RewriteEngine On
 
+    # Pass Authorization header to PHP (MCP bearer token)
+    RewriteCond %{REQUEST_URI} api/mcp$
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
     # Exclude Let's Encrypt challenge path
     RewriteCond %{REQUEST_URI} !^/\.well-known/acme-challenge/
 
