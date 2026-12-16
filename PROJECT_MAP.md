@@ -135,3 +135,8 @@ PHP path (WAMP): `C:\wamp64\bin\php\php8.4.0\php.exe`
 | `project_defects` | ADD `is_active` tinyint(1) NOT NULL DEFAULT 1 | Active/Inactive toggle on defects list (separate from workflow status) | 2026-08-11 |
 | `requirement_activity` | CREATE TABLE (id, requirement_id, user_id, action, detail, created_at) | Requirement view History (Defects-style notes + change log) | 2026-08-11 |
 | `requirements` | MODIFY `client_id` int(11) DEFAULT NULL | Client optional on requirement create/edit | 2026-08-11 |
+| `mcp_audit_log` | CREATE TABLE (see `database/mcp_audit_log.sql`, migration 030; undo: DROP TABLE) | Audit log of Master MCP requests (IP, token id, tool, result) | 2026-12-16 |
+| `settings` | Keys `mcp_master_write_token_hash`, `mcp_master_read_token_hash` (made by `php index.php mcp_master generate_token`), optional `mcp_master_actor_user_id`, `mcp_audit_retention_days` | Master MCP tokens and options (rows only, no new column) | 2026-12-16 |
+| `oauth_clients`, `oauth_codes`, `oauth_tokens` | CREATE TABLE (see `database/mcp_oauth.sql`, migration 031; undo: DROP TABLE each) | OAuth 2.1 login for the Master MCP (claude.ai connector) | 2026-12-16 |
+| `mcp_audit_log` | ADD `user_id` int NULL, `client_id` varchar(64) NULL | Show the OAuth user and app in the audit log | 2026-12-16 |
+| `settings` | Keys `mcp_public_url`, `mcp_oauth_redirect_hosts` | OAuth public address and allowed connector hosts (rows only) | 2026-12-16 |

@@ -192,7 +192,7 @@ if (!function_exists('get_dashboard_module_groups')) {
             'chats' => ['chats', 'chats_list', 'chats_add', 'chatsgrouping', 'calls'],
             'settings' => [
                 'settings', 'holidays', 'holidays_add', 'holidays_edit', 'holidays_delete',
-                'email_settings', 'system_settings', 'mail', 'sendgrid', 'api_integrations',
+                'email_settings', 'system_settings', 'mail', 'sendgrid', 'api_integrations', 'mcp',
                 'calendar_reminders',
             ],
             'announcements' => [
@@ -903,6 +903,7 @@ if (!function_exists('get_controller_module_access_map')) {
             'types' => ['types'],
             'db' => ['db', 'db_admin'],
             'api_integrations' => ['api_integrations', 'settings', 'admin'],
+            'mcp_settings' => ['mcp'],
             'calendar_reminders' => ['calendar_reminders', 'settings', 'admin'],
             'superadmin' => ['superadmin'],
             'guide' => ['guide'],

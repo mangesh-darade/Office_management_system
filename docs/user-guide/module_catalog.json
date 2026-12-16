@@ -793,6 +793,7 @@
           "edit": {"image": "images/10-admin/api-integrations-edit.png", "list_route": "api-integrations"},
           "delete": {"steps": ["Delete integration from list."]}
         },
+        {"name": "Master MCP", "menu": "Settings \u2192 Master MCP", "purpose": "Connect AI tools (MCP) to master data, people and project work. Create or revoke the write and read tokens, see the endpoint, set the service user and log retention, and read the audit log (IP, token, tool, result).", "list": {"image": null, "route": "mcp-settings"}, "add": null, "edit": null, "delete": {"steps": ["Open Settings \u2192 Master MCP.", "Create (or Regenerate) a token. Copy it at once; it is shown only once.", "Revoke a token to stop a client at once.", "Use the audit log filters (module, result, IP) to see who called what."]}},
         {
           "name": "Database manager",
           "menu": "DB (superadmin)",

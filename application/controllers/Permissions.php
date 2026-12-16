@@ -465,6 +465,7 @@ class Permissions extends CI_Controller {
                     'statuses'         => 'Status Management',
                     'types'            => 'Type Management',
                     'api_integrations' => 'API Integrations',
+                    'mcp'              => 'Master MCP (Tokens & Audit Log)',
                     'calendar_reminders' => 'Google Calendar Reminders',
                     'lead_mapping'     => 'Lead Mapping',
                     'superadmin'       => 'Super Admin Panel',

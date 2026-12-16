@@ -204,3 +204,20 @@ System settings, permissions, email, holidays, attendance manage (admin), activi
 ---
 
 **Next module:** [11 — Engagement & Rewards](11-engagement-rewards.md)
+
+---
+
+## Master MCP
+
+**Purpose:** Connect AI tools (MCP) to master data, people and project work. Create or revoke the write and read tokens, see the endpoint, set the service user and log retention, and read the audit log (IP, token, tool, result).
+
+**Menu:** Settings → Master MCP
+
+### Delete / remove
+
+**How:**
+
+1. Open Settings → Master MCP.
+2. Create (or Regenerate) a token. Copy it at once; it is shown only once.
+3. Revoke a token to stop a client at once.
+4. Use the audit log filters (module, result, IP) to see who called what.
