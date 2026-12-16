@@ -150,6 +150,12 @@
       
       if (!rule) return true;
 
+      // Field was required at page load but the page script turned it off later.
+      if (field.hasAttribute('data-was-required') && !field.required) {
+        this.clearError(field);
+        return true;
+      }
+
       const value = field.value.trim();
       const tag = rule.tag || (field.tagName || '').toLowerCase();
       let isValid = true;

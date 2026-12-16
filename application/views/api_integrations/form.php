@@ -59,6 +59,7 @@ $flash_warning = $this->session->flashdata('warning');
             <option value="">-- Select Service Type --</option>
             <option value="sendgrid" <?php echo ($integration && $integration->service_type === 'sendgrid') ? 'selected' : ''; ?>>SendGrid (Email API)</option>
             <option value="whatsapp" <?php echo ($integration && $integration->service_type === 'whatsapp') ? 'selected' : ''; ?>>WhatsApp (Meta Cloud API)</option>
+            <option value="reach" <?php echo ($integration && $integration->service_type === 'reach') ? 'selected' : ''; ?>>WhatsApp (Reach API)</option>
             <option value="smtp" <?php echo ($integration && $integration->service_type === 'smtp') ? 'selected' : ''; ?>>SMTP (Email)</option>
             <option value="jitsi" <?php echo ($integration && $integration->service_type === 'jitsi') ? 'selected' : ''; ?>>Jitsi Meet (Video Meetings)</option>
           </select>
@@ -82,12 +83,12 @@ $flash_warning = $this->session->flashdata('warning');
         </div>
         
         <div class="col-md-6 mb-3">
-          <label class="form-label">Auth Token / API Secret <span class="text-danger">*</span></label>
+          <label class="form-label">Auth Token / API Secret <span class="text-danger" id="auth_token_star">*</span></label>
           <div class="input-group">
             <input type="password" name="auth_token" id="auth_token" class="form-control"
                    value="<?php echo $is_edit ? '' : ''; ?>"
                    placeholder="<?php echo $is_edit ? 'Leave blank to keep current token' : 'Auth Token, API Secret, Password'; ?>"
-                   <?php echo $is_edit ? '' : 'required'; ?>
+                   <?php echo $is_edit ? '' : 'required data-was-required="1"'; ?>
                    data-min-length="<?php echo $is_edit ? '0' : '1'; ?>" data-max-length="65535" autocomplete="new-password">
             <button class="btn btn-outline-secondary" type="button" onclick="togglePassword('auth_token')">
               <i class="bi bi-eye" id="auth_token_icon"></i>
@@ -242,6 +243,8 @@ document.addEventListener('DOMContentLoaded', function() {
   
   function toggleFields() {
     const type = serviceType.value;
+    var tokenStar = document.getElementById('auth_token_star');
+    if (tokenStar) tokenStar.style.display = (type === 'reach' || type === 'sendgrid' || type === 'jitsi') ? 'none' : 'inline';
     emailFields.style.display = (type === 'sendgrid' || type === 'smtp') ? 'block' : 'none';
     whatsappFields.style.display = (type === 'whatsapp') ? 'block' : 'none';
     if (jitsiFields) {
@@ -259,6 +262,11 @@ document.addEventListener('DOMContentLoaded', function() {
       var tokHint = document.getElementById('auth_token_hint');
       if (idHint) idHint.textContent = 'Meta WhatsApp Phone Number ID';
       if (tokHint) tokHint.textContent = 'Paste one System User token only. Leave blank on edit to keep the current token.';
+    } else if (type === 'reach') {
+      accountIdField.placeholder = 'sc_live_xxxxxxxxxxxx';
+      authTokenField.required = false;
+      var reachHint = document.getElementById('account_id_hint');
+      if (reachHint) reachHint.textContent = 'Reach API key (Reach: Settings, Developer API Keys). Auth token is not needed.';
     } else if (type === 'smtp') {
       accountIdField.placeholder = 'smtp.gmail.com or server address';
       authTokenField.required = !isEdit;

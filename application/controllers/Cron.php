@@ -42,6 +42,13 @@ class Cron extends CI_Controller {
         }
     }
 
+    // WhatsApp task commands via Reach API (run every minute)
+    public function whatsapp_commands() {
+        $this->load->helper('api_integration');
+        $this->load->helper('whatsapp_task_command');
+        echo whatsapp_reach_poll_commands() . "\n";
+    }
+
     // Send queued emails — DISABLED: OMS reminders now sync to Google Calendar on create.
     // Can be called via: http://localhost/Office_management_system/cron/send_emails
     public function send_emails() {
