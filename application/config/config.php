@@ -505,6 +505,11 @@ $config['csrf_exclude_uris'] = array(
     'cron/.*',
     'api/.*',
 
+    // Master MCP OAuth (clients call these without a browser session; authorize keeps CSRF)
+    'oauth/token',
+    'oauth/register',
+    'oauth/revoke',
+
     // Auth (pre-login — CSRF cookie not yet established)
     'auth/login',
     'auth/register',

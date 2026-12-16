@@ -72,6 +72,16 @@ class AuthHook {
             return;
         }
 
+        // Master MCP endpoint: bearer token is checked inside Mcp_master controller.
+        if ($uri === 'api/mcp') {
+            return;
+        }
+        // Master MCP OAuth: discovery, registration, token and revoke are called by the AI client (no session).
+        if (preg_match('#^\.well-known/oauth-(protected-resource|authorization-server)(/.*)?$#', $uri)
+            || preg_match('#^oauth/(register|token|revoke)$#', $uri)) {
+            return;
+        }
+
         // Cron HTTP: Task Scheduler uses token only (no browser session).
         if (preg_match('#^cron(/|$)#', $uri)) {
             if (!isset($CI->settings)) {
@@ -92,6 +102,10 @@ class AuthHook {
         $role_id = (int)$CI->session->userdata('role_id');
 
         if (!$user_id) {
+            // OAuth consent: come back to the same authorize address after login.
+            if ($uri === 'oauth/authorize' && !empty($_SERVER['QUERY_STRING'])) {
+                $CI->session->set_userdata('redirect_url', site_url('oauth/authorize') . '?' . $_SERVER['QUERY_STRING']);
+            }
             redirect('auth/login');
             exit;
         }
