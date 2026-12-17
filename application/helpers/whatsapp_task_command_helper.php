@@ -77,9 +77,9 @@ if (!function_exists('whatsapp_reach_poll_commands')) {
                 }
                 $new_last = max($new_last, (int) $msg['id']);
                 // First run only remembers the latest message, old chats are not executed.
-                if ($last_id !== null && $msg['type'] === 'text') {
+                if ($last_id !== null && in_array($msg['type'], array('text', 'button', 'interactive'), true)) {
                     $CI->Setting_model->set_setting($setting_key, (string) $new_last);
-                    whatsapp_task_command_handle($user, $phone, $msg['content']);
+                    whatsapp_task_command_handle($user, $phone, whatsapp_button_title($msg['content']));
                     $handled++;
                 }
             }
@@ -101,8 +101,16 @@ if (!function_exists('whatsapp_task_command_handle')) {
         }
 
         $lower = strtolower($body);
-        if (stripos($body, 'internal portal') !== false || $lower === 'my tasks') {
+        if (stripos($body, 'internal portal') !== false || $lower === 'my tasks' || $lower === 'open tasks') {
             whatsapp_task_list_reply($phone, $user);
+            return;
+        }
+        if ($lower === 'all tasks') {
+            whatsapp_task_list_reply($phone, $user, true);
+            return;
+        }
+        if ($lower === "today's plan" || $lower === 'todays plan') {
+            whatsapp_todays_plan_reply($phone, $user);
             return;
         }
         if ($lower === 'help') {
@@ -155,15 +163,17 @@ if (!function_exists('whatsapp_task_command_handle')) {
 }
 
 if (!function_exists('whatsapp_task_list_reply')) {
-    function whatsapp_task_list_reply($phone, $user)
+    function whatsapp_task_list_reply($phone, $user, $include_completed = false)
     {
         $CI =& get_instance();
-        $rows = $CI->db->select('t.id, t.title, t.status, p.name AS project_name')
+        $CI->db->select('t.id, t.title, t.status, p.name AS project_name')
             ->from('tasks t')
             ->join('projects p', 'p.id = t.project_id', 'left')
-            ->where('t.assigned_to', (int) $user->id)
-            ->where('t.status !=', 'completed')
-            ->order_by('p.name', 'ASC')
+            ->where('t.assigned_to', (int) $user->id);
+        if (!$include_completed) {
+            $CI->db->where('t.status !=', 'completed');
+        }
+        $rows = $CI->db->order_by('p.name', 'ASC')
             ->order_by('t.id', 'DESC')
             ->limit(40)
             ->get()->result();
@@ -473,7 +483,7 @@ if (!function_exists('whatsapp_is_fixed_command')) {
         $CI =& get_instance();
         $body = trim((string) $body);
         $lower = strtolower($body);
-        if (stripos($body, 'internal portal') !== false || in_array($lower, array('my tasks', 'help', 'projects', 'my works'), true)) {
+        if (stripos($body, 'internal portal') !== false || in_array($lower, array('my tasks', 'open tasks', 'all tasks', "today's plan", 'todays plan', 'help', 'projects', 'my works'), true)) {
             return true;
         }
         if (preg_match('/^status\s+\d+$/i', $body)) {
@@ -486,5 +496,49 @@ if (!function_exists('whatsapp_is_fixed_command')) {
             return false;
         }
         return in_array(strtoupper($parts[1]), array('ADD', 'ADHOC', 'WORK', 'WORKDONE', 'DONE'), true);
+    }
+}
+
+// ===== WhatsApp > Task menu buttons (17 Dec 2026): new functions are added here, at the end of the file =====
+if (!function_exists('whatsapp_button_title')) {
+    function whatsapp_button_title($content)
+    {
+        if (is_array($content)) {
+            $data = $content;
+        } else {
+            $data = json_decode((string) $content, true);
+        }
+        if (is_array($data)) {
+            foreach (array('title', 'text', 'body') as $key) {
+                if (isset($data[$key]) && is_string($data[$key])) {
+                    return $data[$key];
+                }
+            }
+            return '';
+        }
+        return (string) $content;
+    }
+}
+
+if (!function_exists('whatsapp_todays_plan_reply')) {
+    function whatsapp_todays_plan_reply($phone, $user)
+    {
+        $CI =& get_instance();
+        $rows = $CI->db->select('plan_time, title, status')
+            ->where('user_id', (int) $user->id)
+            ->where('plan_date', date('Y-m-d'))
+            ->order_by('plan_time', 'ASC')
+            ->limit(40)
+            ->get('todays_plan_items')->result();
+
+        if (empty($rows)) {
+            whatsapp_task_command_reply($phone, 'Hi ' . $user->name . ', no plan for today.');
+            return;
+        }
+        $text = "Today's plan (" . count($rows) . "):\n";
+        foreach ($rows as $row) {
+            $text .= substr($row->plan_time, 0, 5) . ' ' . $row->title . ' - ' . $row->status . "\n";
+        }
+        whatsapp_task_command_reply($phone, trim($text));
     }
 }
