@@ -337,7 +337,34 @@ class Mcp_master extends CI_Controller
                 }
             }
         }
+        if ($this->role_id === 1) {
+            $this->load->helper('mcp_whatsapp');
+            foreach (mcp_whatsapp_tool_defs() as $def) {
+                $tools[] = $this->tool_def($def[0], $def[1], $def[2], $def[3] !== false);
+            }
+        }
         return $tools;
+    }
+
+    /** WhatsApp tools (admin connector only). Values are not logged: the arguments hold the secret code and message text. */
+    private function whatsapp_tool_call($name, $args)
+    {
+        $this->audit['module'] = 'whatsapp';
+        $this->audit['action'] = 'call';
+        $this->audit['args'] = array_fill_keys(array_keys($args), '');
+        if ($this->role_id !== 1) {
+            return $this->tool_error('Your role has no access to this module.');
+        }
+        try {
+            $this->load->helper('mcp_whatsapp');
+            $data = mcp_whatsapp_call($name, $args, $this->can_write);
+        } catch (InvalidArgumentException $e) {
+            return $this->tool_error($e->getMessage());
+        } catch (Exception $e) {
+            log_message('error', 'Mcp_master ' . $name . ': ' . $e->getMessage());
+            return $this->tool_error('Server error');
+        }
+        return array('content' => array(array('type' => 'text', 'text' => json_encode($data, JSON_UNESCAPED_UNICODE))));
     }
 
     private function tool_def($name, $description, $schema, $read_only)
@@ -390,6 +417,9 @@ class Mcp_master extends CI_Controller
         $this->audit['args'] = $args;
         if (isset($args['id']) && is_numeric($args['id'])) {
             $this->audit['record'] = (int) $args['id'];
+        }
+        if (strpos($name, 'whatsapp_') === 0) {
+            return $this->whatsapp_tool_call($name, $args);
         }
         $parts = null;
         foreach (array('_soft_delete', '_restore', '_create', '_update', '_list', '_get') as $suffix) {
