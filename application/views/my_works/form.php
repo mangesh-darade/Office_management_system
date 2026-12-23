@@ -6,7 +6,7 @@
 
   $this->load->view('partials/header', array('title' => $title, 'extra_css' => array('assets/css/my-works.css')));
 
-  $status = ($item && isset($item->status)) ? (string) $item->status : 'new';
+  $status = ($item && isset($item->status)) ? (string) $item->status : my_works_status_default_code();
 
   $this->load->helper('my_works_status');
   $statusRecords = my_works_status_records();
@@ -268,6 +268,9 @@
               <select name="status" class="form-select">
 
                 <?php if (!empty($statusRecords)): ?>
+                  <?php if ($status !== '' && !in_array($status, array_map(function ($st) { return (string) $st->code; }, $statusRecords), true)): ?>
+                    <option value="<?php echo esc_view($status, ENT_QUOTES, 'UTF-8'); ?>" selected><?php echo esc_view($status, ENT_QUOTES, 'UTF-8'); ?></option>
+                  <?php endif; ?>
                   <?php foreach ($statusRecords as $st): ?>
                     <option value="<?php echo esc_view((string) $st->code, ENT_QUOTES, 'UTF-8'); ?>" <?php echo $status === (string) $st->code ? 'selected' : ''; ?>><?php echo esc_view((string) $st->name, ENT_QUOTES, 'UTF-8'); ?></option>
                   <?php endforeach; ?>

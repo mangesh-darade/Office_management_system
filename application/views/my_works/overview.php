@@ -154,8 +154,8 @@ if (!$embed) {
       'prioritize_nonempty' => !empty($prioritize_nonempty),
       'disable_lane_drag' => false,
       'hide_drag_column' => false,
+      'hide_assignee_column' => true,
       'assignee_names_map' => isset($assignee_names_map) ? $assignee_names_map : array(),
-      'task_assignee_names_map' => isset($task_assignee_names_map) ? $task_assignee_names_map : array(),
     )); ?>
     <?php $this->load->view('my_works/_overview_grid', array(
       'section_key' => $section_key,
@@ -242,24 +242,13 @@ if (!$embed) {
             );
         }
     }
-    $task_grid_status_js = array();
-    if (function_exists('my_works_overview_task_status_codes')) {
-        foreach (my_works_overview_task_status_codes() as $task_code) {
-            $task_grid_status_js[] = array(
-                'code' => (string) $task_code,
-                'name' => my_works_dashboard_task_status_label($task_code),
-                'color' => my_works_dashboard_task_status_hex($task_code),
-            );
-        }
-    }
   ?>
   window.mwOverviewGridCfg = {
     csrfName: csrfName,
     csrfHash: csrfHash,
     adHocUrl: <?php echo json_encode(site_url('my-works/ajax-grid-create')); ?>,
     taskUrl: <?php echo json_encode(site_url('tasks/ajax-dashboard-create-task')); ?>,
-    mwStatuses: <?php echo json_encode($mw_grid_status_js); ?>,
-    taskStatuses: <?php echo json_encode($task_grid_status_js); ?>
+    mwStatuses: <?php echo json_encode($mw_grid_status_js, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>
   };
 
   function initOverviewGrids(page) {
@@ -419,8 +408,8 @@ if (!$embed) {
 
     function buildSavedGridRow(data) {
       var cfg = window.mwOverviewGridCfg || {};
-      var source = data.item_source === 'tasks' ? 'tasks' : 'my_works';
-      var options = source === 'tasks' ? (cfg.taskStatuses || []) : (cfg.mwStatuses || []);
+      var source = 'tasks';
+      var options = cfg.mwStatuses || [];
       var status = data.status || '';
       var color = data.status_color || '#6c757d';
       var label = data.status_label || status || 'New';
@@ -443,7 +432,7 @@ if (!$embed) {
       if (!matched) {
         optsHtml = '<option value="' + gridEsc(status) + '" data-color="' + gridEsc(color) + '" selected>' + gridEsc(label) + '</option>' + optsHtml;
       }
-      var itemType = data.item_type || (source === 'tasks' ? 'project_task' : 'my_work');
+      var itemType = data.item_type || 'ad_hoc';
       var client = data.client_name ? data.client_name : '—';
       var project = data.project_name ? data.project_name : '—';
       var creator = data.created_by_name ? data.created_by_name : '—';

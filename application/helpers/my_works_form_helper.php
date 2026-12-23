@@ -276,12 +276,6 @@ if (!function_exists('my_works_handle_upload')) {
             return false;
         }
         $data = $CI->upload->data();
-        if ($existing && !empty($existing->attachment_stored)) {
-            $old = FCPATH . $upload_dir . $existing->attachment_stored;
-            if (is_file($old)) {
-                @unlink($old);
-            }
-        }
         return array($data['orig_name'], $data['file_name']);
     }
 }
@@ -455,7 +449,11 @@ if (!function_exists('my_works_validate_payload')) {
             return false;
         }
         $CI->load->helper('my_works_status');
-        $status = my_works_status_sanitize($CI->input->post('status'), 'new');
+        $status = my_works_status_sanitize($CI->input->post('status'));
+        // A status that is switched off in Settings stays as it is until the user picks another.
+        if ($is_edit && $existing && trim((string) $CI->input->post('status')) === (string) $existing->status) {
+            $status = (string) $existing->status;
+        }
         $url = trim((string) $CI->input->post('url'));
         if ($url !== '' && !preg_match('#^https?://#i', $url)) {
             $url = 'https://' . $url;
@@ -609,7 +607,7 @@ if (!function_exists('my_works_validate_quick_payload')) {
             'details'     => $details,
             'created_for' => $created_for,
             '_assignee_ids' => $assignee_ids,
-            'status'      => 'new',
+            'status'      => my_works_status_default_code(),
             'is_urgent'   => 0,
             'is_important'=> 0,
             'tag'         => null,

@@ -142,7 +142,7 @@
               $wid = (int) $r->id;
               $priority = my_works_priority_label($r);
               $priorityClass = my_works_priority_class($r);
-              $st = isset($r->status) ? (string) $r->status : 'new';
+              $st = isset($r->status) ? (string) $r->status : my_works_status_default_code();
               $stLabel = isset($statusLabels[$st]) ? $statusLabels[$st] : $st;
               $year = '';
               if (!empty($r->due_date)) {
@@ -250,9 +250,9 @@
       <div class="mw-mockup-thumb-body mw-mockup-thumb-chart">
         <?php
           $chartVals = array(
-            (int) $stats['new'],
-            (int) $stats['in_progress'],
-            (int) $stats['closed'],
+            isset($stats['pending']) ? (int) $stats['pending'] : 0,
+            isset($stats['in_progress']) ? (int) $stats['in_progress'] : 0,
+            isset($stats['completed']) ? (int) $stats['completed'] : 0,
             (int) $stats['urgent'],
           );
           $chartMax = max(1, max($chartVals));

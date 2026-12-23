@@ -306,6 +306,10 @@
             'note' => 'Note',
             'comment' => 'Note',
             'attachment' => 'Attachment',
+            'status_changed' => 'Status',
+            'assigned' => 'Reassigned',
+            'commented' => 'Note',
+            'attachment_added' => 'Attachment',
           );
           $key = strtolower((string) $action);
           return isset($map[$key]) ? $map[$key] : ucfirst(str_replace('_', ' ', (string) $action));
@@ -537,7 +541,7 @@
       <div class="card-body">
         <?php if (!empty($can_comment)): ?>
           <div class="small text-muted fw-semibold mb-1">Save note</div>
-          <form method="post" action="<?php echo site_url('my-works/' . (int) $item->id . '/comment'); ?>" class="mb-3">
+          <form method="post" action="<?php echo site_url('my-works/' . (int) $item->id . '/comment'); ?>" enctype="multipart/form-data" class="mb-3">
             <?php $this->load->view('my_works/_csrf'); ?>
             <?php if ($embed): ?>
               <input type="hidden" name="embed" value="1">
@@ -547,6 +551,8 @@
               <input type="hidden" name="redirect" value="<?php echo esc_view('my-works/' . (int) $item->id . '?tab=history', ENT_QUOTES, 'UTF-8'); ?>">
             <?php endif; ?>
             <textarea name="note" id="myWorkHistoryNote" class="form-control form-control-sm mb-2" rows="2" placeholder="Add a note to history…"></textarea>
+            <input type="number" name="spent_hours" class="form-control form-control-sm mb-2" min="0" max="9999.99" step="0.01" placeholder="Spent hr (optional)" aria-label="Spent hours" style="max-width:12rem;">
+            <input type="file" name="attachments[]" class="form-control form-control-sm mb-2" multiple title="Optional attachments">
             <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg me-1"></i>Save note</button>
           </form>
         <?php endif; ?>
@@ -555,6 +561,8 @@
           <span class="text-muted small"><?php echo count($history); ?></span>
         </div>
         <?php
+          $this->load->helper('history_spent');
+          $spent_map = history_spent_map('tasks', $history);
           $oms_history_rows = array();
           foreach ($history as $h) {
               $who = ($h->user_name !== '') ? $h->user_name : 'System';
@@ -572,6 +580,7 @@
                   'who' => $who,
                   'parts' => preg_split('/\s*;\s*/', $changed),
                   'text' => $changed,
+                  'spent' => history_spent_value($spent_map, $h),
               );
           }
           $this->load->view('partials/history_table', array('history_rows' => $oms_history_rows));

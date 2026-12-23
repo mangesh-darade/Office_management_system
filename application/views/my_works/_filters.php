@@ -37,14 +37,14 @@
   <a class="mw-kpi <?php echo $filters['status'] === '' ? 'active' : ''; ?>" href="<?php echo $buildUrl(array('status' => '', 'view' => $listViewMode)); ?>">
     <div class="lbl">Total</div><div class="val"><?php echo (int) $stats['total']; ?></div>
   </a>
-  <a class="mw-kpi <?php echo $filters['status'] === 'new' ? 'active' : ''; ?>" href="<?php echo $buildUrl(array('status' => 'new', 'view' => $listViewMode)); ?>">
-    <div class="lbl">New</div><div class="val text-secondary"><?php echo (int) $stats['new']; ?></div>
+  <a class="mw-kpi <?php echo $filters['status'] === 'pending' ? 'active' : ''; ?>" href="<?php echo $buildUrl(array('status' => 'pending', 'view' => $listViewMode)); ?>">
+    <div class="lbl">Pending</div><div class="val text-secondary"><?php echo isset($stats['pending']) ? (int) $stats['pending'] : 0; ?></div>
   </a>
   <a class="mw-kpi <?php echo $filters['status'] === 'in_progress' ? 'active' : ''; ?>" href="<?php echo $buildUrl(array('status' => 'in_progress', 'view' => $listViewMode)); ?>">
-    <div class="lbl">In progress</div><div class="val text-primary"><?php echo (int) $stats['in_progress']; ?></div>
+    <div class="lbl">In progress</div><div class="val text-primary"><?php echo isset($stats['in_progress']) ? (int) $stats['in_progress'] : 0; ?></div>
   </a>
-  <a class="mw-kpi <?php echo $filters['status'] === 'closed' ? 'active' : ''; ?>" href="<?php echo $buildUrl(array('status' => 'closed', 'view' => $listViewMode)); ?>">
-    <div class="lbl">Closed</div><div class="val text-success"><?php echo (int) $stats['closed']; ?></div>
+  <a class="mw-kpi <?php echo $filters['status'] === 'completed' ? 'active' : ''; ?>" href="<?php echo $buildUrl(array('status' => 'completed', 'view' => $listViewMode)); ?>">
+    <div class="lbl">Completed</div><div class="val text-success"><?php echo isset($stats['completed']) ? (int) $stats['completed'] : 0; ?></div>
   </a>
   <a class="mw-kpi <?php echo !empty($filters['urgent_only']) ? 'active' : ''; ?>" href="<?php echo $buildUrl(array('status' => $filters['status'], 'urgent_only' => empty($filters['urgent_only']) ? 1 : 0, 'view' => $listViewMode)); ?>">
     <div class="lbl">Open urgent</div><div class="val text-danger"><?php echo (int) $stats['urgent']; ?></div>

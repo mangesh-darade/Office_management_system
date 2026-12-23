@@ -3710,28 +3710,6 @@ a.mw-dash-lane-title-link:focus {
   font-size: 0.75rem;
   color: #2563eb;
 }
-
-.mw-unified-head-status-legend {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem;
-}
-
-.mw-unified-head-status-item {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.22rem 0.55rem;
-  font-size: 0.68rem;
-  font-weight: 600;
-  line-height: 1.25;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  white-space: nowrap;
-  text-transform: uppercase;
-  letter-spacing: 0.3px;
-}
-
 .mw-unified-reset-btn {
   margin-left: 0.15rem;
   white-space: nowrap;
@@ -3811,9 +3789,8 @@ a.mw-dash-lane-title-link:focus {
 .mw-unified-complete-toggle {
   display: inline-flex;
   align-items: center;
-  padding: 0.15rem 0.65rem 0.15rem 0;
-  margin-right: 0.15rem;
-  border-right: 1px solid #e5e7eb;
+  margin-left: auto;
+  flex-shrink: 0;
 }
 
 .mw-unified-complete-toggle .form-check-label {
@@ -3859,63 +3836,6 @@ a.mw-dash-lane-title-link:focus {
 
 .mw-unified-tab-content .tab-pane-content {
   animation: mwUnifiedFadeIn 0.3s ease-in-out;
-}
-
-body:has(.mw-screen-popup.show) .modal-backdrop {
-  z-index: 2000;
-}
-
-.mw-screen-popup.modal {
-  z-index: 2001;
-}
-
-.mw-screen-popup .mw-screen-popup-dialog {
-  width: min(980px, calc(100vw - 3rem));
-  max-width: 980px;
-  height: calc(100vh - 4.5rem);
-  max-height: calc(100vh - 4.5rem);
-  min-height: 0;
-  margin: 2.25rem auto;
-}
-
-.mw-screen-popup .modal-content {
-  height: 100%;
-  max-height: 100%;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  border-radius: 12px;
-}
-
-.mw-screen-popup .modal-body {
-  position: relative;
-  flex: 1 1 auto;
-  min-height: 0;
-  padding: 0;
-  overflow: hidden;
-  background: #fff;
-}
-
-.mw-screen-popup iframe {
-  width: 100%;
-  height: 100%;
-  border: 0;
-  display: block;
-  background: #fff;
-}
-
-.mw-screen-popup .mw-screen-popup-loading {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: #fff;
-  z-index: 1;
-}
-
-.mw-screen-popup .mw-screen-popup-loading.is-hidden {
-  display: none;
 }
 
 @keyframes mwUnifiedFadeIn {
@@ -4313,16 +4233,6 @@ body:has(.mw-screen-popup.show) .modal-backdrop {
     font-size: 0.68rem;
     padding: 0.15rem 0.45rem;
   }
-
-  .mw-unified-head-status-legend {
-    width: 100%;
-  }
-
-  .mw-unified-head-status-item {
-    font-size: 0.62rem;
-    padding: 0.15rem 0.4rem;
-  }
-
   .mw-dash-filters--embed {
     flex-wrap: wrap;
   }
@@ -5049,22 +4959,4 @@ a.mw-pulse-item-primary:hover {
   .mw-pulse-table-wrap {
     max-width: none;
   }
-}
-
-.mw-screen-popup .modal-header {
-  transition: filter 0.15s;
-}
-.mw-screen-popup .modal-content {
-  position: relative;
-}
-.mw-screen-popup.mw-child-modal-open .modal-header {
-  position: relative;
-}
-.mw-screen-popup.mw-child-modal-open .modal-header::after {
-  content: '';
-  position: absolute;
-  inset: 0 0 -1px 0;
-  background: rgba(0, 0, 0, 0.5);
-  border-radius: inherit;
-  pointer-events: none;
 }

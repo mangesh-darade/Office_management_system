@@ -36,13 +36,12 @@
 
   $show_status_column = !empty($show_status_column);
 
+  $hide_assignee_column = !empty($hide_assignee_column);
+
   $datatable_lanes = !empty($datatable_lanes);
 
   if (!isset($assignee_names_map) || !is_array($assignee_names_map)) {
     $assignee_names_map = array();
-  }
-  if (!isset($task_assignee_names_map) || !is_array($task_assignee_names_map)) {
-    $task_assignee_names_map = array();
   }
 
   $uid = (int) $this->session->userdata('user_id');
@@ -214,7 +213,7 @@
 
       }
 
-      $col_count = ($lane_hide_drag ? 0 : 1) + 3 + ($show_date ? 1 : 0) + ($lane_hide_project ? 0 : 1) + ($show_status_column ? 1 : 0);
+      $col_count = ($lane_hide_drag ? 0 : 1) + ($hide_assignee_column ? 2 : 3) + ($show_date ? 1 : 0) + ($lane_hide_project ? 0 : 1) + ($show_status_column ? 1 : 0);
 
     ?>
 
@@ -254,7 +253,7 @@
 
               <col class="mw-dash-col-title">
 
-              <col class="mw-dash-col-assignee">
+              <?php if (!$hide_assignee_column): ?><col class="mw-dash-col-assignee"><?php endif; ?>
 
               <col class="mw-dash-col-est">
 
@@ -274,7 +273,7 @@
 
                 <th>Title</th>
 
-                <th class="mw-dash-col-assignee-head"><?php echo $lane_as_datatable ? 'Assign to' : 'Assign<br>to'; ?></th>
+                <?php if (!$hide_assignee_column): ?><th class="mw-dash-col-assignee-head"><?php echo $lane_as_datatable ? 'Assign to' : 'Assign<br>to'; ?></th><?php endif; ?>
 
                 <th class="mw-dash-col-est-head text-end">Est.hr</th>
 
@@ -366,25 +365,13 @@
 
                     $this->load->helper('my_works_status');
 
-                    $is_task_row = !empty($r->item_source) && $r->item_source === 'tasks';
+                    $stCode = isset($r->status) ? (string) $r->status : my_works_status_default_code();
 
-                    $stCode = isset($r->status) ? (string) $r->status : ($is_task_row ? 'pending' : my_works_status_default_code());
-
-                    if ($is_task_row) {
-                      $dotColor = my_works_dashboard_task_status_hex($stCode);
-                      $CI =& get_instance();
-                      $CI->load->helper('status_row');
-                      $rowBg = status_row_bg_from_hex($dotColor, 0.12);
-                      $dotClass = ($stCode === 'in_progress') ? 'in_progress' : 'new';
-                      $stLabel = my_works_dashboard_task_status_label($stCode);
-                      $stColor = my_works_dashboard_task_status_bootstrap($stCode);
-                    } else {
-                      $dotColor = my_works_status_hex_color($stCode);
-                      $rowBg = my_works_status_row_bg_color($stCode);
-                      $dotClass = my_works_status_dashboard_dot_class($stCode);
-                      $stLabel = isset($statusLabels[$stCode]) ? $statusLabels[$stCode] : $stCode;
-                      $stColor = isset($statusColors[$stCode]) ? $statusColors[$stCode] : 'secondary';
-                    }
+                    $dotColor = my_works_status_hex_color($stCode);
+                    $rowBg = my_works_status_row_bg_color($stCode);
+                    $dotClass = my_works_status_dashboard_dot_class($stCode);
+                    $stLabel = isset($statusLabels[$stCode]) ? $statusLabels[$stCode] : $stCode;
+                    $stColor = isset($statusColors[$stCode]) ? $statusColors[$stCode] : 'secondary';
 
                     $forLabel = my_works_short_user_name(
                       isset($r->created_for_name) ? $r->created_for_name : '',
@@ -392,9 +379,7 @@
                       isset($r->created_for) ? $r->created_for : 0
                     );
                     if (function_exists('multi_assignees_format_label')) {
-                      if ($is_task_row && isset($task_assignee_names_map[(int) $r->id]) && is_array($task_assignee_names_map[(int) $r->id])) {
-                        $forLabel = multi_assignees_format_label($forLabel, $task_assignee_names_map[(int) $r->id]);
-                      } elseif (!$is_task_row && isset($assignee_names_map[(int) $r->id]) && is_array($assignee_names_map[(int) $r->id])) {
+                      if (isset($assignee_names_map[(int) $r->id]) && is_array($assignee_names_map[(int) $r->id])) {
                         $forLabel = multi_assignees_format_label($forLabel, $assignee_names_map[(int) $r->id]);
                       }
                     }
@@ -455,15 +440,12 @@
 
                         <?php echo esc_view((string) $r->title, ENT_QUOTES, 'UTF-8'); ?>
 
-                        <?php if ($is_task_row): ?>
-                          <span class="text-muted small ms-1" title="Task">· Task</span>
-                        <?php endif; ?>
 
                       </a>
 
                     </td>
 
-                    <td title="<?php echo esc_view($forLabel, ENT_QUOTES, 'UTF-8'); ?>"><?php echo esc_view($forLabel); ?></td>
+                    <?php if (!$hide_assignee_column): ?><td title="<?php echo esc_view($forLabel, ENT_QUOTES, 'UTF-8'); ?>"><?php echo esc_view($forLabel); ?></td><?php endif; ?>
 
                     <td class="mw-dash-col-est-cell text-end text-nowrap" title="Estimate (hrs)">
                       <?php

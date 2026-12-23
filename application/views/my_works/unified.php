@@ -8,7 +8,6 @@
 </script>
 <script src="<?php echo base_url('assets/js/my-works-lane-dnd.js'); ?>"></script>
 <script src="<?php echo base_url('assets/js/actual-hours-complete.js'); ?>"></script>
-<?php $this->load->view('partials/actual_hours_modal'); ?>
 
 <style>
 #unifiedDashboardTabs {
@@ -29,29 +28,6 @@
           <i class="bi bi-calendar3" aria-hidden="true"></i>
           <span><?php echo esc_view(my_works_dashboard_week_range_label(), ENT_QUOTES, 'UTF-8'); ?></span>
         </div>
-        <?php
-          $this->load->helper('my_works_status');
-          $unified_status_legend = my_works_status_records();
-        ?>
-        <?php if (!empty($unified_status_legend)): ?>
-        <div class="mw-unified-head-status-legend" aria-label="Work item statuses">
-          <?php foreach ($unified_status_legend as $st): ?>
-            <?php
-              // Closed/Complete is not shown on Overview planning columns — keep legend aligned.
-              if (my_works_status_is_closed($st->code)) {
-                  continue;
-              }
-              $hex_color = my_works_status_hex_color($st->code);
-            ?>
-            <span class="mw-unified-head-status-item"
-                  style="background-color: <?php echo esc_view($hex_color, ENT_QUOTES, 'UTF-8'); ?>12;
-                         color: <?php echo esc_view($hex_color, ENT_QUOTES, 'UTF-8'); ?>;
-                         border-color: <?php echo esc_view($hex_color, ENT_QUOTES, 'UTF-8'); ?>28;">
-              <?php echo esc_view((string) $st->name, ENT_QUOTES, 'UTF-8'); ?>
-            </span>
-          <?php endforeach; ?>
-        </div>
-        <?php endif; ?>
         <button type="button"
                 class="btn btn-outline-secondary btn-sm mw-unified-reset-btn"
                 id="mwUnifiedResetBtn"
@@ -60,6 +36,16 @@
           <i class="bi bi-arrow-clockwise me-1"></i>Reset
         </button>
       </div>
+      <?php
+        $complete_view_on = !empty($complete_view_on);
+        $show_complete_toggle = in_array($active_tab, array('project-dashboard', 'team-dashboard'), true);
+      ?>
+    <div class="mw-unified-complete-toggle<?php echo $show_complete_toggle ? '' : ' d-none'; ?>" id="mwDashCompleteToggleWrap">
+      <div class="form-check form-switch mb-0">
+        <input class="form-check-input" type="checkbox" role="switch" id="mwDashCompleteToggle"<?php echo $complete_view_on ? ' checked' : ''; ?>>
+        <label class="form-check-label" for="mwDashCompleteToggle">Completed</label>
+      </div>
+    </div>
     </div>
   </div>
 </div>
@@ -74,11 +60,8 @@
   $can_defects_add = function_exists('has_module_access') && (has_module_access('defects_add') || has_module_access('defects'));
   $can_clients_tab = function_exists('has_module_access') && (has_module_access('clients_list') || has_module_access('clients_view') || has_module_access('clients'));
   $redirectBack = 'my-works' . safe_query_suffix();
-  $quickAddUrl = site_url('my-works/quick-add') . '?redirect=' . rawurlencode($redirectBack);
   $reqCreateUrl = site_url('requirements/create') . '?redirect=' . rawurlencode('my-works?tab=requirements');
   $defectCreateUrl = site_url('defects/create') . '?redirect=' . rawurlencode('my-works?tab=defects');
-  $complete_view_on = !empty($complete_view_on);
-  $show_complete_toggle = in_array($active_tab, array('project-dashboard', 'team-dashboard'), true);
   ?>
   <ul class="nav nav-pills mw-unified-tabs" id="unifiedDashboardTabs" role="tablist">
     <li class="nav-item" role="presentation">
@@ -138,19 +121,10 @@
   </ul>
 
   <div class="mw-unified-toolbar-actions">
-    <div class="mw-unified-complete-toggle<?php echo $show_complete_toggle ? '' : ' d-none'; ?>" id="mwDashCompleteToggleWrap">
-      <div class="form-check form-switch mb-0">
-        <input class="form-check-input" type="checkbox" role="switch" id="mwDashCompleteToggle"<?php echo $complete_view_on ? ' checked' : ''; ?>>
-        <label class="form-check-label" for="mwDashCompleteToggle">Completed</label>
-      </div>
-    </div>
     <?php if ($can_add): ?>
-    <a class="btn btn-outline-primary btn-sm mw-unified-action-btn" href="<?php echo esc_view($quickAddUrl); ?>" title="Quick add — full screen with rich text and attachments">
-      <i class="bi bi-lightning-charge-fill me-1"></i>Quick
-    </a>
-    <a class="btn btn-primary btn-sm mw-unified-action-btn" href="<?php echo site_url('my-works/create'); ?>" title="Create Task">
+    <button type="button" class="btn btn-primary btn-sm mw-unified-action-btn" data-bs-toggle="modal" data-bs-target="#mwNewWorkModal" title="Create Task">
       <i class="bi bi-plus-lg me-1"></i>New Task
-    </a>
+    </button>
     <a class="btn btn-outline-primary btn-sm mw-unified-action-btn" href="<?php echo site_url('my-works/template-tasks'); ?>" title="Template Task">
       <i class="bi bi-collection me-1"></i>Template
     </a>
@@ -234,22 +208,7 @@
   <?php endif; ?>
 </div>
 
-<div class="modal fade mw-screen-popup" id="mwScreenPopup" tabindex="-1" aria-hidden="true" data-bs-focus="false">
-  <div class="modal-dialog modal-dialog-centered mw-screen-popup-dialog">
-    <div class="modal-content">
-      <div class="modal-header py-2">
-        <h5 class="modal-title fs-6 text-truncate" id="mwScreenPopupTitle">Details</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-      </div>
-      <div class="modal-body">
-        <div class="mw-screen-popup-loading" id="mwScreenPopupLoading">
-          <div class="spinner-border text-primary" role="status"><span class="visually-hidden">Loading</span></div>
-        </div>
-        <iframe id="mwScreenPopupFrame" title="Details" src="about:blank"></iframe>
-      </div>
-    </div>
-  </div>
-</div>
+<?php if ($can_add) { $this->load->view('my_works/_new_modal'); } ?>
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
@@ -306,7 +265,7 @@ document.addEventListener('DOMContentLoaded', function() {
     'created_for', 'project_id', 'q', 'view', 'section', 'status', 'tag',
     'client_id', 'work_type', 'involvement', 'urgent_only', 'important_only',
     'overdue_only', 'complete_view', 'created_by', 'department_id', 'user_id',
-    'client_type'
+    'client_type', 'focus'
   ];
   // Tab-owned params — never copy these from the shell URL onto another tab.
   var MW_TAB_OWNED_KEYS = ['view', 'section'];
@@ -685,119 +644,6 @@ document.addEventListener('DOMContentLoaded', function() {
     return false;
   }
 
-  function linkLabel(anchor) {
-    if (!anchor) {
-      return 'Details';
-    }
-    var label = anchor.getAttribute('title') || '';
-    if (!label) {
-      label = (anchor.textContent || '').replace(/\s+/g, ' ').trim();
-    }
-    return label || 'Details';
-  }
-
-  function toPopupUrl(href) {
-    var url = new URL(href, window.location.origin);
-    url.searchParams.delete('embed');
-    url.searchParams.delete('parent_tab');
-    url.searchParams.set('popup', '1');
-    return url.toString();
-  }
-
-  function setPopupLoading(on) {
-    var loading = document.getElementById('mwScreenPopupLoading');
-    if (loading) {
-      loading.classList.toggle('is-hidden', !on);
-    }
-  }
-
-  function openScreenPopup(href, titleText) {
-    var frame = document.getElementById('mwScreenPopupFrame');
-    var modalEl = document.getElementById('mwScreenPopup');
-    var titleEl = document.getElementById('mwScreenPopupTitle');
-    if (!frame || !modalEl) {
-      window.location.href = href;
-      return;
-    }
-    if (titleEl) {
-      titleEl.textContent = titleText || 'Details';
-    }
-    frame.title = titleText || 'Details';
-    setPopupLoading(true);
-    frame.src = toPopupUrl(href);
-    if (window.bootstrap && bootstrap.Modal) {
-      bootstrap.Modal.getOrCreateInstance(modalEl).show();
-    }
-  }
-
-  var popupFrame = document.getElementById('mwScreenPopupFrame');
-  if (popupFrame) {
-    popupFrame.addEventListener('load', function () {
-      var loc = null;
-      try {
-        loc = popupFrame.contentWindow ? popupFrame.contentWindow.location : null;
-      } catch (e) {
-        setPopupLoading(false);
-        return;
-      }
-      if (!loc || !loc.href || loc.href === 'about:blank') {
-        return;
-      }
-      try {
-        var loaded = new URL(loc.href);
-        if (/\/my-works\/?$/.test(loaded.pathname)) {
-          // Create/edit finished and redirected back to Second Brain: close popup and refresh.
-          popupFrame.src = 'about:blank';
-          var doneModal = document.getElementById('mwScreenPopup');
-          if (doneModal && window.bootstrap && bootstrap.Modal) {
-            var inst = bootstrap.Modal.getInstance(doneModal);
-            if (inst) { inst.hide(); }
-          }
-          window.location.reload();
-          return;
-        }
-        if (loaded.searchParams.get('popup') !== '1') {
-          loaded.searchParams.set('popup', '1');
-          loaded.searchParams.delete('embed');
-          popupFrame.src = loaded.toString();
-          return;
-        }
-        var docTitle = '';
-        try {
-          docTitle = popupFrame.contentDocument && popupFrame.contentDocument.title
-            ? popupFrame.contentDocument.title
-            : '';
-        } catch (e2) {}
-        var titleEl = document.getElementById('mwScreenPopupTitle');
-        if (titleEl && docTitle) {
-          titleEl.textContent = docTitle;
-        }
-      } catch (e3) {}
-      setPopupLoading(false);
-    });
-  }
-
-  var popupModal = document.getElementById('mwScreenPopup');
-  window.addEventListener('message', function (e) {
-    if (e.origin !== window.location.origin || !e.data || e.data.type !== 'mwChildModal' || !popupModal) {
-      return;
-    }
-    popupModal.classList.toggle('mw-child-modal-open', !!e.data.open);
-  });
-  if (popupModal) {
-    popupModal.addEventListener('hidden.bs.modal', function () {
-      if (popupFrame) {
-        popupFrame.src = 'about:blank';
-      }
-      popupModal.classList.remove('mw-child-modal-open');
-      var titleEl = document.getElementById('mwScreenPopupTitle');
-      if (titleEl) {
-        titleEl.textContent = 'Details';
-      }
-      setPopupLoading(true);
-    });
-  }
-
   function loadTabContent($pane, url, method, data) {
     var $content = $pane.find('.tab-pane-content');
     var $spinner = $pane.find('.tab-loading-spinner');
@@ -805,9 +651,9 @@ document.addEventListener('DOMContentLoaded', function() {
     var tabName = ($pane.attr('id') || '').replace(/^pane-/, '') || getActiveUnifiedTab();
     var resolvedUrl = url;
 
-    // Create/edit pages need their own document (TinyMCE). Open them in the popup.
+    // Create/edit pages need their own document (TinyMCE). Open them as their own page.
     if (upperMethod === 'GET' && isFullPageShellUrl(resolvedUrl)) {
-      openScreenPopup(resolvedUrl, 'Details');
+      window.location.href = resolvedUrl;
       return;
     }
 
@@ -937,10 +783,10 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     e.preventDefault();
     e.stopPropagation();
-    openScreenPopup(nextHref, linkLabel(anchor));
+    window.location.href = nextHref;
   }
 
-  // List links stay in the tab. Record / create / other screens open in the popup.
+  // List links stay in the tab. Record / create / other screens open as their own page.
   document.getElementById('unifiedDashboardContent').addEventListener('click', function(e) {
     if (e.defaultPrevented) {
       return;
@@ -965,28 +811,12 @@ document.addEventListener('DOMContentLoaded', function() {
       if (isActiveTabListUrl(resolveUnifiedBackUrl(href))) {
         loadTabContent($pane, resolveUnifiedBackUrl(href), 'GET');
       } else {
-        openScreenPopup(resolveUnifiedBackUrl(href), 'Details');
+        window.location.href = resolveUnifiedBackUrl(href);
       }
       return;
     }
     routeShellNavigation(e, anchor, href, $pane);
   }, true);
-
-  var toolbarActions = document.querySelector('.mw-unified-toolbar-actions');
-  if (toolbarActions) {
-    toolbarActions.addEventListener('click', function(e) {
-      var anchor = e.target.closest('a');
-      if (!anchor) {
-        return;
-      }
-      var href = anchor.getAttribute('href');
-      if (shouldIgnoreNavLink(anchor, href)) {
-        return;
-      }
-      e.preventDefault();
-      openScreenPopup(href, linkLabel(anchor));
-    });
-  }
 
   // Handle Tab Pill Buttons click
   buttons.forEach(function(btn) {

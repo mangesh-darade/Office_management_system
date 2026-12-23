@@ -26,8 +26,6 @@ class My_works extends CI_Controller
 
     private function ensure_schema()
     {
-        $this->load->helper('my_works_schema');
-        my_works_schema_ensure($this->db);
         multi_assignees_ensure_schema($this->db);
         $this->load->model('Type_model', 'module_types');
         $dir = FCPATH . $this->upload_dir;
@@ -213,14 +211,14 @@ class My_works extends CI_Controller
     }
 
     /**
-     * Overview: assigned to me, or created/assigned by me. Not the whole org.
+     * Overview: only work assigned to the logged-in user.
      *
      * @param array $filters
      * @return array
      */
     private function _pin_overview_to_self(array $filters)
     {
-        $filters['created_for'] = 0;
+        $filters['created_for'] = $this->_current_user_id();
         $filters['created_by'] = 0;
         return $filters;
     }
@@ -250,29 +248,6 @@ class My_works extends CI_Controller
         return $data;
     }
 
-    /**
-     * Overview / lane focus: my_works rows + project-linked Tasks module rows.
-     *
-     * @param array $rows
-     * @param array $filters
-     * @return array
-     */
-    private function _overview_rows_with_project_tasks(array $rows, array $filters)
-    {
-        $c = $this->_ctx();
-        $task_rows = my_works_fetch_overview_project_tasks(
-            $this->db,
-            $filters,
-            false,
-            $c['user_id'],
-            $this->list_cap
-        );
-        if (empty($task_rows)) {
-            return $rows;
-        }
-        return array_merge($rows, $task_rows);
-    }
-
     private function _clear_dashboard_cache()
     {
         $c = $this->_ctx();
@@ -290,18 +265,14 @@ class My_works extends CI_Controller
         if ($work_id < 1 || empty($uploads)) {
             return;
         }
-        $sort = $this->my_works->max_attachment_sort($work_id);
         foreach ($uploads as $upload) {
-            $sort++;
             $this->my_works->insert_attachment(
                 $work_id,
                 $upload['original'],
-                $upload['stored'],
-                isset($upload['size']) ? (int) $upload['size'] : 0,
-                $sort
+                $this->upload_dir . $upload['stored'],
+                isset($upload['size']) ? (int) $upload['size'] : 0
             );
         }
-        my_works_sync_legacy_attachment_columns($this->db, $work_id);
     }
 
     private function _process_remove_attachments($work_id)
@@ -310,17 +281,10 @@ class My_works extends CI_Controller
         $remove_ids = $this->input->post('remove_attachments');
         if (!is_array($remove_ids) || $work_id < 1) {
             if ($this->input->post('remove_attachment')) {
-                $item = $this->my_works->find($work_id);
-                if ($item) {
-                    $atts = $this->my_works->list_attachments($work_id);
-                    foreach ($atts as $att) {
-                        my_works_delete_attachment_file($att->stored_name);
-                        $this->my_works->delete_attachment($work_id, (int) $att->id);
-                    }
-                    if (empty($atts) && !empty($item->attachment_stored)) {
-                        my_works_delete_attachment_file($item->attachment_stored);
-                    }
-                    my_works_sync_legacy_attachment_columns($this->db, $work_id);
+                $atts = $this->my_works->list_attachments($work_id);
+                foreach ($atts as $att) {
+                    my_works_delete_attachment_file($att->stored_name);
+                    $this->my_works->delete_attachment($work_id, (int) $att->id);
                 }
             }
             return;
@@ -336,7 +300,6 @@ class My_works extends CI_Controller
                 $this->my_works->delete_attachment($work_id, $att_id);
             }
         }
-        my_works_sync_legacy_attachment_columns($this->db, $work_id);
     }
 
     private function _delete_all_attachment_files($work_id, $item = null)
@@ -346,9 +309,6 @@ class My_works extends CI_Controller
         foreach ($atts as $att) {
             my_works_delete_attachment_file($att->stored_name);
         }
-        if ($item && !empty($item->attachment_stored)) {
-            my_works_delete_attachment_file($item->attachment_stored);
-        }
     }
 
     private function _resolve_legacy_attachment($work_id, $item)
@@ -356,15 +316,6 @@ class My_works extends CI_Controller
         $atts = my_works_attachments_for_work($this->db, (int) $work_id);
         if (!empty($atts)) {
             return $this->my_works->find_attachment((int) $work_id, (int) $atts[0]['id']);
-        }
-        if ($item && !empty($item->attachment_stored)) {
-            return (object) array(
-                'id'            => 0,
-                'work_id'       => (int) $work_id,
-                'original_name' => $item->attachment_original,
-                'stored_name'   => $item->attachment_stored,
-                'file_size'     => 0,
-            );
         }
         return null;
     }
@@ -374,11 +325,16 @@ class My_works extends CI_Controller
         if (!$att || empty($att->stored_name)) {
             show_404();
         }
-        $path = FCPATH . $this->upload_dir . $att->stored_name;
+        $stored = str_replace('\\', '/', (string) $att->stored_name);
+        if (strpos($stored, '..') !== false
+            || (strpos($stored, 'uploads/my_works/') !== 0 && strpos($stored, 'uploads/tasks/') !== 0)) {
+            show_404();
+        }
+        $path = FCPATH . $stored;
         if (!is_file($path)) {
             show_error('File not found.', 404);
         }
-        $name = !empty($att->original_name) ? (string) $att->original_name : (string) $att->stored_name;
+        $name = !empty($att->original_name) ? (string) $att->original_name : basename($stored);
         if (!$inline) {
             force_download($name, file_get_contents($path));
             return;
@@ -478,7 +434,7 @@ class My_works extends CI_Controller
             if ($tab === 'list') {
                 $tab = 'overview';
             }
-            $this->load->view('my_works/unified', [
+            $this->load->view('my_works/unified', $this->_new_form_data(array($this->_current_user_id())) + [
                 'active_tab' => $tab,
                 'complete_view_on' => dashboard_parse_complete_view($this->input) === 'only',
             ]);
@@ -501,20 +457,9 @@ class My_works extends CI_Controller
         if ($view_mode === 'overview') {
             $data = $this->_mark_overview_personal($data);
             // Overview lanes are for open planning work only — never list Closed/Complete.
-            // Project section also includes Tasks-module rows linked to a project.
-            $rows = $this->_overview_rows_with_project_tasks($data['rows'], $filters);
-            $dash = my_works_build_dashboard_sections($rows, true);
+            $dash = my_works_build_dashboard_sections($data['rows'], true);
             $data['dashboard_sections'] = $dash['sections'];
             $data['dashboard_counts'] = $dash['counts'];
-            $task_ids = array();
-            foreach ($rows as $row) {
-                if (!empty($row->item_source) && $row->item_source === 'tasks' && !empty($row->id)) {
-                    $task_ids[] = (int) $row->id;
-                }
-            }
-            $data['task_assignee_names_map'] = !empty($task_ids)
-                ? multi_assignees_names_map('task_assignees', 'task_id', $task_ids)
-                : array();
             $this->load->view('my_works/overview', $data);
             return;
         }
@@ -560,21 +505,11 @@ class My_works extends CI_Controller
         if (!in_array($section, array('ad_hoc', 'project'), true)) {
             $section = '';
         }
-        $rows = $this->_overview_rows_with_project_tasks($data['rows'], $filters);
-        $focus = my_works_build_lane_focus_sections($rows, $lane_key, true, $section);
+        $focus = my_works_build_lane_focus_sections($data['rows'], $lane_key, true, $section);
         $data['dashboard_sections'] = $focus['sections'];
         $data['focus_count'] = $focus['count'];
         $data['lane_key'] = $lane_key;
         $data['focus_section'] = $section;
-        $task_ids = array();
-        foreach ($rows as $row) {
-            if (!empty($row->item_source) && $row->item_source === 'tasks' && !empty($row->id)) {
-                $task_ids[] = (int) $row->id;
-            }
-        }
-        $data['task_assignee_names_map'] = !empty($task_ids)
-            ? multi_assignees_names_map('task_assignees', 'task_id', $task_ids)
-            : array();
         $pages = my_works_dashboard_lane_focus_pages();
         $meta = isset($pages[$lane_key]) ? $pages[$lane_key] : $pages['todays_plan'];
         $labels = my_works_dashboard_lane_labels();
@@ -687,7 +622,7 @@ class My_works extends CI_Controller
                 : array((int) $payload['created_for']);
             unset($payload['_assignee_ids']);
             $id = $this->my_works->insert($payload);
-            multi_assignees_sync('my_works_assignees', 'work_id', (int) $id, $assignee_ids);
+            multi_assignees_sync('task_assignees', 'task_id', (int) $id, $assignee_ids);
             $this->_save_new_attachments($id, $uploads);
             $this->my_works->log_activity($id, $c['user_id'], 'created', 'Work item created (quick add)');
             if (function_exists('my_works_notify_assignees')) {
@@ -790,7 +725,7 @@ class My_works extends CI_Controller
                 return;
             }
 
-            $allowed_status = array('pending', 'in_progress', 'completed', 'blocked');
+            $allowed_status = module_status_codes('tasks');
             $status = trim((string) $this->input->post('status'));
             if ($status === '' || !in_array($status, $allowed_status, true)) {
                 $status = 'pending';
@@ -1400,32 +1335,23 @@ class My_works extends CI_Controller
             $project_name = isset($project_row->name) ? (string) $project_row->name : '';
         }
 
-        $status = my_works_status_is_valid('new') ? 'new' : my_works_status_default_code();
-        $fields = $this->db->list_fields('my_works');
+        $status = my_works_status_default_code();
         $payload = array(
             'title' => $title,
             'created_by' => $c['user_id'],
             'created_for' => $c['user_id'],
             'status' => $status,
+            'is_urgent' => 0,
+            'is_important' => 0,
+            'client_id' => $client_id > 0 ? $client_id : null,
+            'project_id' => $project_id > 0 ? $project_id : null,
         );
-        if (in_array('is_urgent', $fields, true)) {
-            $payload['is_urgent'] = 0;
-        }
-        if (in_array('is_important', $fields, true)) {
-            $payload['is_important'] = 0;
-        }
-        if (in_array('client_id', $fields, true)) {
-            $payload['client_id'] = $client_id > 0 ? $client_id : null;
-        }
-        if (in_array('project_id', $fields, true)) {
-            $payload['project_id'] = $project_id > 0 ? $project_id : null;
-        }
         $id = $this->my_works->insert($payload);
         if ($id < 1) {
             return $this->output->set_content_type('application/json')
                 ->set_output(json_encode(array('success' => false, 'error' => 'Failed to create work item.')));
         }
-        multi_assignees_sync('my_works_assignees', 'work_id', (int) $id, array($c['user_id']));
+        multi_assignees_sync('task_assignees', 'task_id', (int) $id, array($c['user_id']));
         $this->my_works->log_activity($id, $c['user_id'], 'created', 'Work item created (grid)');
         my_works_notify_assignees($id, array($c['user_id']), $title, $c['user_id']);
         $this->_clear_dashboard_cache();
@@ -1449,8 +1375,8 @@ class My_works extends CI_Controller
                     'client_name' => $client_name,
                     'project_name' => $project_name,
                     'url' => site_url('my-works/' . (int) $id),
-                    'item_type' => 'my_work',
-                    'item_source' => 'my_works',
+                    'item_type' => $project_id > 0 ? 'project_task' : 'ad_hoc',
+                    'item_source' => 'tasks',
                     'created_label' => date('d M Y'),
                     'created_by_name' => $created_by_name,
                 ),
@@ -1480,7 +1406,7 @@ class My_works extends CI_Controller
                 : array((int) $payload['created_for']);
             unset($payload['_assignee_ids']);
             $id = $this->my_works->insert($payload);
-            multi_assignees_sync('my_works_assignees', 'work_id', (int) $id, $assignee_ids);
+            multi_assignees_sync('task_assignees', 'task_id', (int) $id, $assignee_ids);
             $this->_save_new_attachments($id, $uploads);
             $this->my_works->log_activity($id, $this->_current_user_id(), 'created', 'Work item created');
             if (function_exists('my_works_notify_assignees')) {
@@ -1490,6 +1416,10 @@ class My_works extends CI_Controller
             }
             $this->_clear_dashboard_cache();
             $this->session->set_flashdata('success', 'Work item created.');
+            if ($this->input->post('from_popup')) {
+                redirect('my-works');
+                return;
+            }
             redirect('my-works/' . (int) $id);
             return;
         }
@@ -1504,16 +1434,23 @@ class My_works extends CI_Controller
         if (empty($assigned_user_ids)) {
             $assigned_user_ids = array($this->_current_user_id());
         }
-        $this->load->view('my_works/form_create', array(
+        $this->load->view('my_works/form_create', $this->_new_form_data($assigned_user_ids) + array(
             'item' => $old ? (object) $old : null,
+            'scope' => $this->_scope_context(),
+        ));
+    }
+
+    // Dropdown data for the new work item form (full page and Second Brain popup).
+    private function _new_form_data($assigned_user_ids)
+    {
+        return array(
             'users' => $this->_assignable_users(),
             'assigned_user_ids' => $assigned_user_ids,
             'tags' => $this->my_works->distinct_tags_scoped(array($this, '_apply_list_scope')),
-            'scope' => $this->_scope_context(),
             'clients' => my_works_clients_for_dropdown($this->db),
             'projects' => my_works_projects_for_dropdown($this->db),
             'projects_have_client' => schema_table_has_column($this->db, 'projects', 'client_id'),
-        ));
+        );
     }
 
     public function show($id)
@@ -1543,14 +1480,14 @@ class My_works extends CI_Controller
             }
         }
         $uid = $this->_current_user_id();
-        $is_multi_assignee = multi_assignees_includes_user('my_works_assignees', 'work_id', (int) $id, $uid);
+        $is_multi_assignee = multi_assignees_includes_user('task_assignees', 'task_id', (int) $id, $uid);
         $assignee_ids = multi_assignees_resolve_for_edit(
-            'my_works_assignees',
-            'work_id',
+            'task_assignees',
+            'task_id',
             (int) $id,
             isset($item->created_for) ? (int) $item->created_for : 0
         );
-        $assignee_names_map = multi_assignees_names_map('my_works_assignees', 'work_id', array((int) $id));
+        $assignee_names_map = multi_assignees_names_map('task_assignees', 'task_id', array((int) $id));
         $this->load->view('my_works/view', array(
             'item' => $item,
             'creator' => $creator,
@@ -1598,8 +1535,8 @@ class My_works extends CI_Controller
             $prev_for = (int) $item->created_for;
             $prev_status = (string) $item->status;
             $old_assignee_ids = multi_assignees_resolve_for_edit(
-                'my_works_assignees',
-                'work_id',
+                'task_assignees',
+                'task_id',
                 (int) $id,
                 $prev_for
             );
@@ -1607,8 +1544,15 @@ class My_works extends CI_Controller
                 ? $payload['_assignee_ids']
                 : array((int) $payload['created_for']);
             unset($payload['_assignee_ids']);
+            // The editor drops images; keep the stored description when its text was not changed.
+            $plain = function ($html) {
+                return str_replace(array("\r", "\n", "\t", ' ', '&nbsp;'), '', (string) my_works_sanitize_details_html($html));
+            };
+            if ($plain($payload['details']) === $plain($item->details)) {
+                unset($payload['details']);
+            }
             $this->my_works->update((int) $id, $payload);
-            multi_assignees_sync('my_works_assignees', 'work_id', (int) $id, $assignee_ids);
+            multi_assignees_sync('task_assignees', 'task_id', (int) $id, $assignee_ids);
             if ($prev_status !== $payload['status']) {
                 $this->my_works->log_activity((int) $id, $this->_current_user_id(), 'status', $prev_status . ' → ' . $payload['status']);
             }
@@ -1630,11 +1574,19 @@ class My_works extends CI_Controller
             return;
         }
         $assigned_user_ids = multi_assignees_resolve_for_edit(
-            'my_works_assignees',
-            'work_id',
+            'task_assignees',
+            'task_id',
             (int) $id,
             isset($item->created_for) ? (int) $item->created_for : 0
         );
+        // The item's own project stays selectable even when the user is not a member of it.
+        $projects = my_works_projects_for_dropdown($this->db);
+        if (!empty($item->project_id) && !in_array((int) $item->project_id, array_map('intval', array_column($projects, 'id')), true)) {
+            $current = $this->db->where('id', (int) $item->project_id)->get('projects')->row();
+            if ($current) {
+                $projects[] = $current;
+            }
+        }
         $this->load->view('my_works/form', array(
             'action' => 'edit',
             'item' => $item,
@@ -1643,7 +1595,7 @@ class My_works extends CI_Controller
             'tags' => $this->my_works->distinct_tags_scoped(array($this, '_apply_list_scope')),
             'scope' => $this->_scope_context(),
             'clients' => my_works_clients_for_dropdown($this->db),
-            'projects' => my_works_projects_for_dropdown($this->db),
+            'projects' => $projects,
             'projects_have_client' => schema_table_has_column($this->db, 'projects', 'client_id'),
             'attachments' => my_works_attachments_for_work($this->db, (int) $id),
         ));
@@ -1664,8 +1616,13 @@ class My_works extends CI_Controller
         if ($comment === '') {
             $comment = trim((string) $this->input->post('comment'));
         }
-        if ($comment === '') {
-            $this->session->set_flashdata('error', 'History note cannot be empty.');
+        $this->load->helper('history_spent');
+        $spent = history_spent_posted();
+        if ($comment === '' && $spent !== null) {
+            $comment = 'Spent ' . $spent . ' hr';
+        }
+        if ($comment === '' && !my_works_upload_field_has_files('attachments')) {
+            $this->session->set_flashdata('error', 'Add a note or attachment.');
             $redirect = trim((string) $this->input->post('redirect'));
             if ($redirect !== '' && strpos($redirect, 'my-works') !== false) {
                 $this->_redirect_with_embed($redirect);
@@ -1684,7 +1641,16 @@ class My_works extends CI_Controller
             }
             return;
         }
-        $this->my_works->log_activity((int) $id, $this->_current_user_id(), 'note', $comment);
+        if ($comment === '' && empty($uploads)) {
+            $this->session->set_flashdata('error', 'Add a note or attachment.');
+            $this->_redirect_with_embed('my-works/' . (int) $id . '?tab=history');
+            return;
+        }
+        if ($comment === '') {
+            $comment = 'Attachment added';
+        }
+        $activity_id = $this->my_works->log_activity((int) $id, $this->_current_user_id(), 'note', $comment);
+        history_spent_save('tasks', $activity_id, $spent);
         if (!empty($uploads)) {
             $this->_save_new_attachments((int) $id, $uploads);
             $this->my_works->log_activity((int) $id, $this->_current_user_id(), 'attachment', 'Uploaded with history note');
@@ -1807,7 +1773,7 @@ class My_works extends CI_Controller
             if (!function_exists('actual_hours_require')) {
                 $this->load->helper('estimate_hours');
             }
-            if (schema_table_has_column($this->db, 'my_works', 'actual_hours')) {
+            if (schema_table_has_column($this->db, 'tasks', 'actual_hours')) {
                 $act = actual_hours_require($this->input->post('actual_hours'));
                 if ($act === false) {
                     if ($this->input->is_ajax_request()) {
