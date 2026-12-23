@@ -1,5 +1,4 @@
 <?php
-$oms_popup = isset($this->input) && (string) $this->input->get('popup') === '1';
 $embed = isset($embed) ? (bool)$embed : (isset($_GET['embed']) ? (bool)$_GET['embed'] : (bool)$this->input->get('embed'));
 if (!function_exists('oms_css_href')) {
     function oms_css_href($rel_path) {
@@ -35,12 +34,6 @@ if ($embed) {
     );
     return;
 }
-if ($oms_popup) {
-    $hide_navbar = true;
-    $with_sidebar = false;
-    $full_width = true;
-    $body_class = trim((isset($body_class) ? (string) $body_class : '') . ' oms-popup');
-}
 ?><!doctype html>
 <html lang="en">
 <head>
@@ -71,23 +64,6 @@ if ($oms_popup) {
       }
     }
   </style>
-  <?php if (!empty($oms_popup)): ?>
-  <style>
-    body.oms-popup { background: #f8f9fb; overflow: auto; }
-    body.oms-popup main { padding: 0.5rem 0.75rem 1rem !important; min-height: 0 !important; }
-    body.oms-popup .project-detail-page { min-height: 0; }
-    body.oms-popup .app-navbar,
-    body.oms-popup .sidebar-shell,
-    body.oms-popup .sidebar-left,
-    body.oms-popup #aiFloatBtn,
-    body.oms-popup .mw-back-btn,
-    body.oms-popup .project-detail-back,
-    body.oms-popup .oms-form-back,
-    body.oms-popup .defect-form-back,
-    body.oms-popup .mw-focus-back-btn,
-    body.oms-popup nav[aria-label="breadcrumb"] { display: none !important; }
-  </style>
-  <?php endif; ?>
   <?php
     oms_echo_extra_css(
         isset($extra_css) ? $extra_css : null,
@@ -99,9 +75,6 @@ if ($oms_popup) {
     }
     if ($coaching_uri === 'coaching' || strpos($coaching_uri, 'coaching-') === 0) {
         echo '<link href="' . esc_view(oms_css_href('assets/css/coaching.css'), ENT_QUOTES, 'UTF-8') . '" rel="stylesheet">' . PHP_EOL;
-    }
-    if (!empty($oms_popup)) {
-        echo '<link href="' . esc_view(oms_css_href('assets/css/popup-compact.css'), ENT_QUOTES, 'UTF-8') . '" rel="stylesheet">' . PHP_EOL;
     }
   ?>
   <!-- jQuery must be loaded early so that inline view scripts relying on it (e.g., chats/app.php) can use $.ajax and delegated events -->
@@ -220,21 +193,6 @@ if ($oms_popup) {
     }
   })();
   </script>
-<script>try { if (window.self !== window.top) { document.documentElement.classList.add('oms-in-popup'); } } catch (e) {}</script>
-<style>
-/* Detail screens opened inside the Second Brain popup: no back / edit / delete / dashboard chrome. */
-.oms-in-popup .defect-view-back,
-.oms-in-popup .defect-view-actions,
-.oms-in-popup .project-detail-back,
-.oms-in-popup .project-detail-actions,
-.oms-in-popup .project-detail-stats,
-.oms-in-popup .client-detail-back,
-.oms-in-popup .client-detail-actions,
-.oms-in-popup .mw-detail-page .mw-back-btn,
-.oms-in-popup .mw-detail-page .mw-detail-actions,
-.oms-in-popup .release-detail .oms-page-actions,
-.oms-in-popup .req-create-task-btn { display: none !important; }
-</style>
 </head>
 <body<?php echo !empty($body_class) ? ' class="' . esc_view((string) $body_class, ENT_QUOTES, 'UTF-8') . '"' : ''; ?>>
 <?php if (empty($hide_navbar)): ?>
@@ -1064,7 +1022,7 @@ if ((int)$this->session->userdata('user_id') && $__with_sidebar): ?>
   })();
   </script>
 </div>
-<?php if (empty($hide_navbar) || !empty($oms_popup)): ?>
+<?php if (empty($hide_navbar)): ?>
 <div id="toast-container">
   <?php if($this->session->flashdata('success')): ?>
     <div class="toast align-items-center text-bg-success border-0" role="alert" aria-live="assertive" aria-atomic="true">

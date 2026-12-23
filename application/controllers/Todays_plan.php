@@ -348,7 +348,6 @@ class Todays_plan extends CI_Controller
             'task'        => array(),
             'project'     => array(),
             'requirement' => array(),
-            'my_work'     => array(),
         );
 
         if ($this->db->table_exists('tasks')) {
@@ -387,21 +386,6 @@ class Todays_plan extends CI_Controller
             $this->db->order_by($title_col, 'ASC')->limit(200);
             foreach ($this->db->get()->result() as $r) {
                 $out['requirement'][(int) $r->id] = trim((string) $r->label);
-            }
-        }
-
-        if ($this->db->table_exists('my_works')) {
-            $this->db->select('id, title AS label', false)->from('my_works');
-            $this->db->group_start();
-            $this->db->where('created_by', $user_id);
-            $this->db->or_where('created_for', $user_id);
-            $this->db->group_end();
-            if (schema_table_has_column($this->db, 'my_works', 'status')) {
-                $this->db->where_not_in('status', array('closed'));
-            }
-            $this->db->order_by('title', 'ASC')->limit(200);
-            foreach ($this->db->get()->result() as $r) {
-                $out['my_work'][(int) $r->id] = trim((string) $r->label);
             }
         }
 

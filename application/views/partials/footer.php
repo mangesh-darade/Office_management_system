@@ -1,6 +1,5 @@
 <?php
 $embed = isset($embed) ? (bool)$embed : (isset($_GET['embed']) ? (bool)$_GET['embed'] : (bool)$this->input->get('embed'));
-$oms_popup = isset($this->input) && (string) $this->input->get('popup') === '1';
 if ($embed) {
     return;
 }
@@ -23,7 +22,7 @@ $__can_ai_widget = function_exists('has_module_access') && (
     has_module_access('ai_chat')
 );
 ?>
-<?php if ($__can_ai_widget && empty($oms_popup)): ?>
+<?php if ($__can_ai_widget): ?>
 <style>
 .ai-float-btn {
   position: fixed;
@@ -775,5 +774,18 @@ document.getElementById('widgetSpeakBtn').addEventListener('click', async functi
 })();
 </script>
 <?php endif; ?>
+<script>
+// A record opened from Second Brain: its Back button returns there, not to the module list.
+document.addEventListener('click', function (e) {
+  var back = e.target.closest('.project-detail-back, .client-detail-back, .defect-view-back');
+  if (!back || !document.referrer) { return; }
+  var from = new URL(document.referrer);
+  if (from.origin === window.location.origin && /\/my-works\/?$/.test(from.pathname)) {
+    e.preventDefault();
+    window.location.href = document.referrer;
+  }
+});
+</script>
+<?php $this->load->view('partials/status_select_colors'); ?>
 </body>
 </html>
