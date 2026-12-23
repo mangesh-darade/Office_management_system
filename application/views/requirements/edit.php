@@ -104,7 +104,7 @@ $this->load->view('partials/header', array(
                   <?php
                       endforeach;
                   else:
-                      $fallback_statuses = array('received', 'under_review', 'approved', 'in_progress', 'completed', 'on_hold', 'rejected', 'cancelled');
+                      $fallback_statuses = module_status_codes('requirements');
                       foreach ($fallback_statuses as $st):
                           $selected = ($row->status === $st) ? 'selected' : '';
                   ?>

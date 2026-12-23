@@ -1,7 +1,7 @@
 <?php $this->load->view('partials/header', ['title' => 'Requirements Board']); ?>
 <h1 class="h4 mb-3">Requirements Board</h1>
 <div class="row g-3">
-  <?php $cols = array('received','under_review','approved','in_progress','completed','on_hold','rejected','cancelled');
+  <?php $cols = module_status_codes('requirements');
   $labels = array(
     'received'=>'Received','under_review'=>'Under Review','approved'=>'Approved','in_progress'=>'In Progress',
     'completed'=>'Completed','on_hold'=>'On Hold','rejected'=>'Rejected','cancelled'=>'Cancelled'
@@ -9,7 +9,7 @@
   foreach ($cols as $st): ?>
   <div class="col-lg-3">
     <div class="card shadow-soft">
-      <div class="card-header"><strong><?php echo $labels[$st]; ?></strong></div>
+      <div class="card-header"><strong><?php echo module_status_badge($st, 'requirements'); ?></strong></div>
       <div class="card-body" style="max-height:520px; overflow:auto">
         <?php if (empty($columns[$st])): ?>
           <div class="text-muted small">No items.</div>

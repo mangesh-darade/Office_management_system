@@ -533,7 +533,7 @@ class Requirements extends CI_Controller {
     // GET /requirements/board
     public function board(){
         require_module_access(['requirements_board', 'requirements'], true);
-        $columns = array('received','under_review','approved','in_progress','completed','on_hold','rejected','cancelled');
+        $columns = module_status_codes('requirements');
         $data = array();
         foreach ($columns as $st){
             $data[$st] = $this->requirements->get_requirements(array('status'=>$st), null, 0);
@@ -577,7 +577,7 @@ class Requirements extends CI_Controller {
             $project_cache = array();
             $line = 1;
             $allowed_priority = array('low', 'medium', 'high', 'critical', 'urgent');
-            $allowed_status = array('received', 'under_review', 'approved', 'in_progress', 'completed', 'on_hold', 'rejected', 'cancelled');
+            $allowed_status = module_status_codes('requirements');
             $prev_debug = $this->db->db_debug;
             $this->db->db_debug = false;
             while (($row = fgetcsv($opened['handle'])) !== false) {
@@ -693,7 +693,7 @@ class Requirements extends CI_Controller {
         $assigned = (int) $this->input->post('assigned_to');
         $expected = trim((string) $this->input->post('expected_delivery_date'));
 
-        $allowed_status = array('received', 'under_review', 'approved', 'in_progress', 'completed', 'on_hold', 'rejected', 'cancelled');
+        $allowed_status = module_status_codes('requirements');
         $allowed_priority = array('low', 'medium', 'high', 'critical');
         if (!in_array($status, $allowed_status, true)) {
             $status = 'received';
@@ -858,6 +858,17 @@ class Requirements extends CI_Controller {
         exit;
     }
 
+    // GET /requirements/history-attachment/{id}/{activity_id}/{index}
+    public function history_attachment($id, $activity_id, $index = 0)
+    {
+        require_module_access(['requirements_view', 'requirements'], true);
+        if (!$this->requirements->get_requirement((int) $id)) {
+            show_404();
+        }
+        $this->load->helper('history_attachment');
+        history_attachment_send('requirements', (int) $id, (int) $activity_id, (int) $index);
+    }
+
     // POST /requirements/add-comment/{id}  (same pattern as defects/add-comment/{id})
     public function add_comment($requirement_id)
     {
@@ -882,14 +893,28 @@ class Requirements extends CI_Controller {
         if ($note === '') {
             $note = trim((string) $this->input->post('comment'));
         }
+        $this->load->helper('history_attachment');
+        $picked = history_attachment_picked();
+        $this->load->helper('history_spent');
+        $spent = history_spent_posted();
+        if ($note === '' && !empty($picked)) {
+            $note = 'Attachment: ' . implode(', ', array_column($picked, 'name'));
+        }
+
+        if ($note === '' && $spent !== null) {
+            $note = 'Spent ' . $spent . ' hr';
+        }
         if ($note === '') {
-            $this->session->set_flashdata('error', 'History note cannot be empty.');
+            $this->session->set_flashdata('error', 'Add a note or attachment.');
             redirect('requirements/view/' . $requirement_id . '?tab=history');
             return;
         }
 
         // Persist in requirement_activity (History table) — same concept as Defects.
         $this->requirements->log_activity($requirement_id, $user_id, 'note', $note);
+        $activity_id = (int) $this->db->insert_id();
+        history_attachment_save('requirements', $requirement_id, $activity_id, $picked);
+        history_spent_save('requirements', $activity_id, $spent);
         $this->load->helper('activity');
         log_activity('requirements', 'note', $requirement_id, mb_substr($note, 0, 120));
 

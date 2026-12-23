@@ -121,7 +121,7 @@ $this->load->view('partials/header', array(
                   <?php
                       endforeach;
                   else:
-                      $fallback_statuses = array('received', 'under_review', 'approved', 'in_progress', 'completed', 'on_hold', 'rejected', 'cancelled');
+                      $fallback_statuses = module_status_codes('requirements');
                       foreach ($fallback_statuses as $st):
                   ?>
                     <option value="<?php echo esc_view($st); ?>"><?php echo ucfirst(str_replace('_', ' ', $st)); ?></option>
@@ -227,20 +227,6 @@ $this->load->view('partials/header', array(
 </div>
 </div>
 
-<div class="modal fade" id="projectModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-lg modal-dialog-scrollable">
-    <div class="modal-content">
-      <div class="modal-header">
-        <h5 class="modal-title">Create Project</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-      </div>
-      <div class="modal-body p-0">
-        <iframe id="projectModalFrame" src="" style="border:0;width:100%;height:500px;"></iframe>
-      </div>
-    </div>
-  </div>
-</div>
-
 <?php $this->load->view('partials/footer'); ?>
 <?php
 $this->load->view('partials/oms_select2_multi', array(
@@ -289,21 +275,6 @@ $this->load->view('partials/oms_select2_multi', array(
   }
 })();
 
-  function closeProjectModal(){
-    var frame = document.getElementById('projectModalFrame');
-    if (frame){ frame.src = 'about:blank'; }
-    var modalEl = document.getElementById('projectModal');
-    if (modalEl){
-      if (window.bootstrap && window.bootstrap.Modal){
-        var m = window.bootstrap.Modal.getOrCreateInstance(modalEl);
-        m.hide();
-      } else {
-        modalEl.style.display = 'none';
-      }
-    }
-  }
-  window.closeProjectModal = closeProjectModal;
-
   window.onProjectCreated = function(id, name){
     var select = document.querySelector('select[name="project_id"]');
     if (!select) return;
@@ -320,7 +291,6 @@ $this->load->view('partials/oms_select2_multi', array(
       select.appendChild(opt);
     }
     select.value = val;
-    closeProjectModal();
   };
 
   (function(){
@@ -328,21 +298,8 @@ $this->load->view('partials/oms_select2_multi', array(
     if (!btn) return;
     btn.addEventListener('click', function(ev){
       ev.preventDefault();
-      var frame = document.getElementById('projectModalFrame');
-      if (frame) {
-        frame.src = '<?php echo site_url('projects/create'); ?>?embed=1';
-      }
-      var modalEl = document.getElementById('projectModal');
-      if (modalEl) {
-        if (window.bootstrap && window.bootstrap.Modal) {
-          var m = window.bootstrap.Modal.getOrCreateInstance(modalEl);
-          m.show();
-        } else {
-          modalEl.style.display = 'block';
-        }
-      } else {
-        window.open('<?php echo site_url('projects/create'); ?>','_blank','width=900,height=600');
-      }
+      // Own page in a new tab, so what is typed here is not lost.
+      window.open('<?php echo site_url('projects/create'); ?>?embed=1', '_blank');
     });
   })();
 

@@ -144,7 +144,7 @@ $this->load->view('partials/header', array(
       <?php if ($can_edit): ?>
         <?php $this->load->view('partials/status_quick', array('module_type' => 'requirements', 'item_id' => (int) $req->id, 'current' => (string) $req_status, 'url' => site_url('requirements/update-status'))); ?>
       <?php else: ?>
-        <span class="<?php echo esc_view($status_pill($req_status)); ?>"><?php echo esc_view(ucwords(str_replace('_', ' ', $req_status))); ?></span>
+        <?php echo module_status_badge($req_status, 'requirements'); ?>
       <?php endif; ?>
       <span class="small text-muted fw-semibold ms-2">Priority</span>
       <span class="<?php echo esc_view($priority_pill($req_priority)); ?>"><?php echo esc_view(ucfirst($req_priority)); ?></span>
@@ -289,9 +289,11 @@ $this->load->view('partials/header', array(
       <div class="card-body py-2 px-3">
         <?php if ($can_note): ?>
           <div class="small text-muted fw-semibold mb-1">Save note</div>
-          <form method="post" action="<?php echo site_url('requirements/add-comment/' . (int) $req->id); ?>" class="mb-3">
+          <form method="post" action="<?php echo site_url('requirements/add-comment/' . (int) $req->id); ?>" enctype="multipart/form-data" class="mb-3">
             <?php echo form_hidden($this->security->get_csrf_token_name(), $this->security->get_csrf_hash()); ?>
             <textarea name="note" id="requirementHistoryNote" class="form-control form-control-sm mb-2" rows="2" placeholder="Add a note to history…"></textarea>
+            <input type="number" name="spent_hours" class="form-control form-control-sm mb-2" min="0" max="9999.99" step="0.01" placeholder="Spent hr (optional)" aria-label="Spent hours" style="max-width:12rem;">
+            <input type="file" name="attachments[]" class="form-control form-control-sm mb-2" multiple title="Optional. Up to 5 files, 5 MB each." accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,.txt,.zip">
             <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg me-1"></i>Save note</button>
           </form>
         <?php endif; ?>
@@ -300,6 +302,9 @@ $this->load->view('partials/header', array(
           <span class="text-muted small"><?php echo count($history); ?></span>
         </div>
         <?php
+          get_instance()->load->helper('history_attachment');
+          $this->load->helper('history_spent');
+          $spent_map = history_spent_map('requirements', $history);
           $oms_history_rows = array();
           foreach ($history as $h) {
               $who = ($h->user_name !== '') ? $h->user_name : 'System';
@@ -317,6 +322,8 @@ $this->load->view('partials/header', array(
                   'who' => $who,
                   'parts' => preg_split('/\s*;\s*/', $changed),
                   'text' => $changed,
+                  'spent' => history_spent_value($spent_map, $h),
+                  'files' => history_attachment_links('requirements', (int) $req->id, $h),
               );
           }
           $this->load->view('partials/history_table', array('history_rows' => $oms_history_rows));

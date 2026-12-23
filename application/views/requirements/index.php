@@ -52,9 +52,9 @@ if (!$embed) {
         <span class="req-filter-label">Status</span>
         <?php $fs = isset($filters['status']) ? (string)$filters['status'] : ''; ?>
         <select name="status" class="form-select form-select-sm">
-          <?php $statuses = array('', 'received','under_review','approved','in_progress','completed','on_hold','rejected','cancelled');
+          <?php $statuses = array_merge(array(''), module_status_codes('requirements'));
           foreach ($statuses as $st): ?>
-            <option value="<?php echo esc_view($st); ?>" <?php echo ($fs===$st)?'selected':''; ?>><?php echo $st===''?'All':ucfirst(str_replace('_',' ',$st)); ?></option>
+            <option value="<?php echo esc_view($st); ?>" <?php echo ($fs===$st)?'selected':''; ?>><?php echo $st===''?'All':esc_view(module_status_label($st, 'requirements')); ?></option>
           <?php endforeach; ?>
         </select>
       </label>
@@ -174,7 +174,7 @@ $inline_members = isset($inline_members) && is_array($inline_members) ? $inline_
             </td>
             <td class="text-truncate" style="max-width:9rem;" title="<?php echo esc_view($assignee !== '' ? $assignee : '—'); ?>"><?php echo esc_view($assignee !== '' ? $assignee : '—'); ?></td>
             <td class="text-truncate" style="max-width:9rem;" title="<?php echo esc_view(isset($r->created_by_name) ? $r->created_by_name : ''); ?>"><?php echo esc_view(!empty($r->created_by_name) ? $r->created_by_name : '—'); ?></td>
-            <td><span class="badge bg-light text-dark border req-badge"><?php echo esc_view(ucfirst(str_replace('_', ' ', $st))); ?></span></td>
+            <td><?php echo module_status_badge($st, 'requirements'); ?></td>
             <td><span class="badge bg-<?php echo $pr_class; ?> req-badge"><?php echo esc_view(ucfirst($pr)); ?></span></td>
             <td class="text-nowrap text-muted"><?php echo esc_view(isset($r->expected_delivery_date)?$r->expected_delivery_date:''); ?></td>
             <td class="text-end text-nowrap">
@@ -206,7 +206,7 @@ $inline_members = isset($inline_members) && is_array($inline_members) ? $inline_
       foreach (array('full_label', 'full_name', 'name', 'email') as $k) { if (!empty($m->$k)) { $n = (string) $m->$k; break; } }
       return array('id' => (int) $m->id, 'name' => $n);
   }, $inline_members)); ?>;
-  var statuses = ['received', 'under_review', 'approved', 'in_progress', 'completed', 'on_hold', 'rejected', 'cancelled'];
+  var statuses = <?php echo json_encode(module_status_codes('requirements')); ?>;
   var priorities = ['low', 'medium', 'high', 'critical'];
 
   var dt = null;
@@ -237,7 +237,8 @@ $inline_members = isset($inline_members) && is_array($inline_members) ? $inline_
     });
     return h;
   }
-  function badgeStatus(s) { return '<span class="badge bg-light text-dark border req-badge">' + esc(label(s)) + '</span>'; }
+  var statusBadges = <?php $status_badges = array(); foreach (module_status_codes('requirements') as $code) { $status_badges[$code] = module_status_badge($code, 'requirements'); } echo json_encode($status_badges, JSON_HEX_TAG); ?>;
+  function badgeStatus(s) { return statusBadges[s] || '<span class="badge bg-light text-dark border req-badge">' + esc(label(s)) + '</span>'; }
   function badgePriority(p) {
     var c = 'secondary';
     if (p === 'critical') { c = 'danger'; } else if (p === 'high') { c = 'warning text-dark'; } else if (p === 'low') { c = 'light text-dark border'; }
