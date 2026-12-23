@@ -171,7 +171,8 @@ if (!function_exists('whatsapp_task_list_reply')) {
             ->join('projects p', 'p.id = t.project_id', 'left')
             ->where('t.assigned_to', (int) $user->id);
         if (!$include_completed) {
-            $CI->db->where('t.status !=', 'completed');
+            $CI->load->helper('my_works_status');
+            $CI->db->where_not_in('t.status', my_works_finished_status_codes());
         }
         $rows = $CI->db->order_by('p.name', 'ASC')
             ->order_by('t.id', 'DESC')
@@ -452,7 +453,8 @@ if (!function_exists('whatsapp_complete_task_for_user')) {
         if (!$task || ((int) $task->assigned_to !== (int) $user->id && (int) $user->role_id !== 1)) {
             return array('ok' => false, 'message' => 'Task ' . $task_id . ' not found for you.');
         }
-        if ($task->status === 'completed') {
+        $CI->load->helper('my_works_status');
+        if (my_works_status_is_closed($task->status)) {
             return array('ok' => false, 'message' => 'Task ' . $task_id . ' is already completed.');
         }
         $CI->load->helper('estimate_hours');

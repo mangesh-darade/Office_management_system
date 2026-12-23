@@ -159,22 +159,24 @@ $config['mcp_masters'] = array(
     'projects' => array(
         'table' => 'projects', 'label' => 'Project', 'actions' => $no_delete,
         'unique' => array('code'), 'filters' => array('status', 'client_id', 'manager_id', 'department_id', 'project_type'),
+        'status_type' => 'projects',
         'fields' => array(
             'code' => array('string', 50, true), 'name' => array('string', 190, true), 'client_id' => array('int'), 'db_name' => array('string', 191),
             'description' => array('text'), 'start_date' => array('date'), 'end_date' => array('date'), 'estimate_hours' => array('decimal'),
-            'status' => array('enum', 0, false, array('planned', 'active', 'on_hold', 'completed', 'cancelled')),
+            'status' => array('string', 50),
             'project_type' => array('string', 50), 'manager_id' => array('int'), 'reference_url' => array('string', 500), 'department_id' => array('int'),
         ),
     ),
     'tasks' => array(
         'table' => 'tasks', 'label' => 'Task', 'actions' => $no_delete,
-        'actor_fields' => array('created_by'),
-        'filters' => array('project_id', 'assigned_to', 'status', 'priority', 'created_by'),
+        'actor_fields' => array('created_by'), 'status_type' => 'tasks',
+        'filters' => array('project_id', 'client_id', 'assigned_to', 'status', 'priority', 'created_by'),
         'fields' => array(
-            'project_id' => array('int'), 'title' => array('string', 190, true), 'description' => array('text'), 'assigned_to' => array('int'),
-            'status' => array('enum', 0, false, array('pending', 'in_progress', 'completed', 'blocked')),
+            'project_id' => array('int'), 'client_id' => array('int'), 'title' => array('string', 190, true), 'description' => array('text'), 'assigned_to' => array('int'),
+            'status' => array('string', 50),
             'priority' => array('enum', 0, false, array('low', 'medium', 'high', 'urgent')),
-            'start_date' => array('date'), 'due_date' => array('date'), 'estimate_hours' => array('decimal'), 'reference_url' => array('string', 500),
+            'start_date' => array('date'), 'due_date' => array('date'), 'estimate_hours' => array('decimal'), 'actual_hours' => array('decimal'),
+            'reference_url' => array('string', 500),
         ),
     ),
     // Task History tab. Create adds a history note (same as the History note box on the task screen). Old rows are never edited.
@@ -182,7 +184,7 @@ $config['mcp_masters'] = array(
         'table' => 'task_activity', 'label' => 'Task history', 'actions' => array('list', 'get', 'create'),
         'filters' => array('task_id', 'user_id', 'action'),
         'fields' => array(
-            'task_id' => array('int', 0, true), 'note' => array('text', 0, true),
+            'task_id' => array('int', 0, true), 'note' => array('text', 0, true), 'spent_hours' => array('decimal'),
         ),
     ),
     'requirements' => array(
@@ -208,17 +210,17 @@ $config['mcp_masters'] = array(
     ),
     'releases' => array(
         'table' => 'project_releases', 'label' => 'Release', 'actions' => $all, 'soft' => $flag_soft,
-        'actor_fields' => array('created_by'),
+        'actor_fields' => array('created_by'), 'status_type' => 'releases',
         'dependents' => array(array('active defects', 'project_defects', 'release_id', array('is_deleted' => 0))),
         'filters' => array('project_id', 'status'),
         'fields' => array(
             'project_id' => array('int', 0, true), 'version' => array('string', 50, true), 'title' => array('string', 255), 'description' => array('text'),
-            'planned_date' => array('date'), 'status' => array('enum', 0, false, array('planned', 'in_progress', 'released', 'cancelled')),
+            'planned_date' => array('date'), 'status' => array('string', 50),
         ),
     ),
     'defects' => array(
         'table' => 'project_defects', 'label' => 'Defect', 'actions' => $all, 'soft' => $flag_soft,
-        'actor_fields' => array('reported_by'),
+        'actor_fields' => array('reported_by'), 'status_type' => 'defects',
         'filters' => array('project_id', 'release_id', 'task_id', 'status', 'severity', 'priority', 'assigned_to', 'reported_by'),
         'auto' => array('defect_number' => array('Defect_model', 'next_defect_number')),
         'fields' => array(
@@ -226,7 +228,7 @@ $config['mcp_masters'] = array(
             'description' => array('text'), 'steps_to_reproduce' => array('text'),
             'severity' => array('enum', 0, false, array('low', 'medium', 'high', 'critical')),
             'priority' => array('enum', 0, false, array('low', 'medium', 'high', 'critical')),
-            'status' => array('enum', 0, false, array('open', 'in_progress', 'fixed', 'verified', 'closed', 'rejected')),
+            'status' => array('string', 50),
             'assigned_to' => array('int'), 'due_date' => array('date'),
         ),
     ),
@@ -255,7 +257,7 @@ $config['mcp_masters'] = array(
         'filters' => array('user_id', 'task_id', 'work_date'),
         'fields' => array(
             'user_id' => array('int', 0, true), 'task_id' => array('int'), 'activity_title' => array('string', 255),
-            'work_date' => array('date', 0, true), 'description' => array('text', 0, true),
+            'work_date' => array('date', 0, true), 'description' => array('text', 0, true), 'hours' => array('decimal'),
         ),
     ),
     // Soft delete = cancel the meeting. Password and participants stay in the app.

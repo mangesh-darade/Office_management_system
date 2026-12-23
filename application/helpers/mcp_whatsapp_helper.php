@@ -172,6 +172,7 @@ if (!function_exists('mcp_whatsapp_call')) {
             return mcp_whatsapp_new_messages();
         }
 
+        $CI->load->helper('my_works_status');
         $user = mcp_whatsapp_user_from_ref(isset($args['ref']) ? $args['ref'] : '');
 
         if ($name === 'whatsapp_user_projects') {
@@ -197,7 +198,7 @@ if (!function_exists('mcp_whatsapp_call')) {
                 ->where('t.assigned_to', (int) $target->id)
                 ->or_where('t.id IN (SELECT task_id FROM task_assignees WHERE user_id = ' . (int) $target->id . ')', null, false)
                 ->group_end()
-                ->where('t.status !=', 'completed')
+                ->where_not_in('t.status', my_works_finished_status_codes())
                 ->order_by('t.id', 'DESC')
                 ->limit(50)
                 ->get()->result();

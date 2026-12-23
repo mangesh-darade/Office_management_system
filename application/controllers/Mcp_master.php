@@ -300,6 +300,13 @@ class Mcp_master extends CI_Controller
             $required = array();
             foreach ($cfg['fields'] as $field => $def) {
                 $props[$field] = $this->schema_for($def);
+                // Tell the client which status codes Settings > Statuses allows.
+                if ($field === 'status' && !empty($cfg['status_type'])) {
+                    $codes = $this->status_codes($cfg['status_type']);
+                    if (!empty($codes)) {
+                        $props[$field]['enum'] = $codes;
+                    }
+                }
                 if (!empty($def[2])) {
                     $required[] = $field;
                 }
@@ -548,10 +555,17 @@ class Mcp_master extends CI_Controller
         if (empty($cfg['status_type']) || !isset($data['status'])) {
             return;
         }
-        $found = $this->db->where('type', $cfg['status_type'])->where('code', $data['status'])->where('is_active', 1)->count_all_results('statuses');
-        if (!$found) {
-            throw new InvalidArgumentException('status "' . $data['status'] . '" is not an active ' . $cfg['status_type'] . ' status');
+        $codes = $this->status_codes($cfg['status_type']);
+        // No statuses set up for this type yet: nothing to check against.
+        if (!empty($codes) && !in_array((string) $data['status'], $codes, true)) {
+            throw new InvalidArgumentException('status "' . $data['status'] . '" is not allowed. Use one of: ' . implode(', ', $codes));
         }
+    }
+
+    private function status_codes($type)
+    {
+        $rows = $this->db->select('code')->where('type', $type)->where('is_active', 1)->get('statuses')->result_array();
+        return array_column($rows, 'code');
     }
 
     private function do_list($cfg, $args)
@@ -598,6 +612,9 @@ class Mcp_master extends CI_Controller
         foreach ($rows as $index => $row) {
             $rows[$index] = $this->hide_columns($cfg, $row);
         }
+        if ($cfg['table'] === 'task_activity') {
+            $rows = $this->add_spent_hours($rows);
+        }
         return array('total' => (int) $total, 'rows' => $rows);
     }
 
@@ -619,6 +636,10 @@ class Mcp_master extends CI_Controller
         $row = $this->find_row($cfg, $id);
         $deleted = $this->is_deleted($cfg, $row);
         $row = $this->hide_columns($cfg, $row);
+        if ($cfg['table'] === 'task_activity') {
+            $rows = $this->add_spent_hours(array($row));
+            $row = $rows[0];
+        }
         if (!empty($cfg['soft'])) {
             $row['is_deleted'] = $deleted;
         }
@@ -719,6 +740,10 @@ class Mcp_master extends CI_Controller
     private function do_create($master, $cfg, $args)
     {
         $data = $this->clean_input($cfg, $args, false);
+        // An empty status takes the database default.
+        if (array_key_exists('status', $data) && $data['status'] === null) {
+            unset($data['status']);
+        }
         if ($master === 'task_history') {
             return $this->add_task_note($cfg, $data);
         }
@@ -752,17 +777,26 @@ class Mcp_master extends CI_Controller
         if (!empty($cfg['soft'])) {
             $data[$cfg['soft']['col']] = $cfg['soft']['live'];
         }
-        if ($master === 'my_works' && empty($data['project_id'])) {
+        if (($master === 'tasks' || $master === 'my_works') && empty($data['project_id'])) {
             $data['project_id'] = 0;
         }
-        if (($master === 'tasks' || $master === 'my_works') && isset($data['status']) && $data['status'] === 'completed') {
+        if (($master === 'tasks' || $master === 'my_works') && isset($data['status']) && $this->is_closed_status($data['status'])) {
             $data['completed_at'] = $now;
+        }
+        if ($master === 'my_works') {
+            $data = $this->second_brain_priority($data, array());
+        }
+        if ($master === 'daily_activity' && !isset($data['hours'])) {
+            $data['hours'] = 0;
         }
         $this->db->trans_start();
         $this->db->insert($cfg['table'], $data);
         $id = (int) $this->db->insert_id();
         if ($master === 'requirements') {
             $this->db->where('id', $id)->update($cfg['table'], array('req_number' => 'REQ-' . date('Y') . '-' . str_pad($id, 5, '0', STR_PAD_LEFT)));
+        }
+        if (($master === 'tasks' || $master === 'my_works') && !empty($data['assigned_to'])) {
+            $this->sync_assignee($id, 0, (int) $data['assigned_to']);
         }
         $this->db->trans_complete();
         if (!$this->db->trans_status()) {
@@ -785,6 +819,9 @@ class Mcp_master extends CI_Controller
         }
         $this->check_protected($cfg, $row, $id, 'edited');
         $data = $this->clean_input($cfg, $args, true);
+        if (array_key_exists('status', $data) && $data['status'] === null) {
+            unset($data['status']);
+        }
         if (empty($data)) {
             throw new InvalidArgumentException('No fields to update');
         }
@@ -798,16 +835,28 @@ class Mcp_master extends CI_Controller
         $this->check_unique($cfg, $check, $id);
         $this->check_refs($data);
         $this->check_status_code($cfg, $data);
-        if ($master === 'my_works' && array_key_exists('project_id', $data) && empty($data['project_id'])) {
+        if (($master === 'tasks' || $master === 'my_works') && array_key_exists('project_id', $data) && empty($data['project_id'])) {
             $data['project_id'] = 0;
         }
         if (($master === 'tasks' || $master === 'my_works') && array_key_exists('status', $data)) {
-            $data['completed_at'] = ($data['status'] === 'completed') ? date('Y-m-d H:i:s') : null;
+            // A finished task keeps its first completion date.
+            if (!$this->is_closed_status($data['status'])) {
+                $data['completed_at'] = null;
+            } elseif (empty($row['completed_at'])) {
+                $data['completed_at'] = date('Y-m-d H:i:s');
+            }
+        }
+        if ($master === 'my_works') {
+            $data = $this->second_brain_priority($data, $row);
         }
         if ($this->db->field_exists('updated_at', $cfg['table'])) {
             $data['updated_at'] = date('Y-m-d H:i:s');
         }
         $this->db->where('id', $id)->update($cfg['table'], $data);
+        if (($master === 'tasks' || $master === 'my_works') && array_key_exists('assigned_to', $data)
+            && (int) $data['assigned_to'] !== (int) $row['assigned_to']) {
+            $this->sync_assignee($id, (int) $row['assigned_to'], (int) $data['assigned_to']);
+        }
         if ($master === 'tasks' || $master === 'my_works') {
             $this->log_task_change($id, $row, $data);
         }
@@ -822,13 +871,68 @@ class Mcp_master extends CI_Controller
         if ($note === '') {
             throw new InvalidArgumentException('note cannot be empty');
         }
+        if (isset($data['spent_hours']) && ($data['spent_hours'] <= 0 || $data['spent_hours'] > 9999.99)) {
+            throw new InvalidArgumentException('spent_hours must be more than 0 and up to 9999.99');
+        }
         $this->load->model('Task_model');
         $id = $this->Task_model->log_activity((int) $data['task_id'], $this->actor_id(), 'commented', null, array('detail' => $note, 'comment' => mb_substr($note, 0, 2000)));
         if ($id < 1) {
             throw new InvalidArgumentException('Task history table is not available');
         }
+        if (!empty($data['spent_hours']) && $data['spent_hours'] > 0 && $data['spent_hours'] <= 9999.99) {
+            $this->load->helper('history_spent');
+            history_spent_save('tasks', $id, round($data['spent_hours'], 2));
+        }
         $this->act('tasks', 'note', (int) $data['task_id'], 'History note added via MCP: ' . mb_substr($note, 0, 200));
         return $this->do_get($cfg, array('id' => $id));
+    }
+
+    private function is_closed_status($status)
+    {
+        $this->load->helper('my_works_status');
+        return my_works_status_is_closed($status);
+    }
+
+    /** The task screens read task_assignees too, so it follows assigned_to. Other assignees stay. */
+    private function sync_assignee($task_id, $old_user_id, $new_user_id)
+    {
+        if (!$this->db->table_exists('task_assignees')) {
+            return;
+        }
+        if ($old_user_id > 0) {
+            $this->db->where('task_id', $task_id)->where('user_id', $old_user_id)->delete('task_assignees');
+        }
+        if ($new_user_id > 0 && !$this->db->where('task_id', $task_id)->where('user_id', $new_user_id)->count_all_results('task_assignees')) {
+            $this->db->insert('task_assignees', array('task_id' => $task_id, 'user_id' => $new_user_id, 'created_at' => date('Y-m-d H:i:s')));
+        }
+    }
+
+    /** Same rule as the Second Brain form: urgent / important decide the priority. */
+    private function second_brain_priority($data, $row)
+    {
+        if (!array_key_exists('is_urgent', $data) && !array_key_exists('is_important', $data)) {
+            return $data;
+        }
+        $urgent = array_key_exists('is_urgent', $data) ? (int) $data['is_urgent'] : (isset($row['is_urgent']) ? (int) $row['is_urgent'] : 0);
+        $important = array_key_exists('is_important', $data) ? (int) $data['is_important'] : (isset($row['is_important']) ? (int) $row['is_important'] : 0);
+        $data['priority'] = $urgent === 1 ? 'urgent' : ($important === 1 ? 'high' : 'medium');
+        return $data;
+    }
+
+    private function add_spent_hours($rows)
+    {
+        if (empty($rows) || !$this->db->table_exists('history_spent_hours')) {
+            return $rows;
+        }
+        $hours = array();
+        $found = $this->db->where('module', 'tasks')->where_in('activity_id', array_column($rows, 'id'))->get('history_spent_hours')->result_array();
+        foreach ($found as $item) {
+            $hours[$item['activity_id']] = $item['hours'];
+        }
+        foreach ($rows as $index => $row) {
+            $rows[$index]['spent_hours'] = isset($hours[$row['id']]) ? $hours[$row['id']] : null;
+        }
+        return $rows;
     }
 
     private function check_role_access($data)
