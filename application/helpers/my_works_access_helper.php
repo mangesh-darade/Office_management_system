@@ -20,8 +20,8 @@ if (!function_exists('my_works_apply_list_scope')) {
         }
         data_scope_apply_owner_or_assignee(
             $db,
-            array('w.created_by', 'w.created_for'),
-            array(array('my_works_assignees', 'work_id', 'w.id'))
+            array('w.created_by', 'w.assigned_to'),
+            array(array('task_assignees', 'task_id', 'w.id'))
         );
     }
 }
@@ -123,6 +123,10 @@ if (!function_exists('my_works_can_edit_full')) {
         if (!function_exists('has_module_access') || !(has_module_access('my_works_edit') || has_module_access('my_works'))) {
             return false;
         }
+        // Project tasks also need the Tasks module edit right (same rule as tasks/edit).
+        if (!empty($item->project_id) && !(has_module_access('tasks_edit') || has_module_access('tasks'))) {
+            return false;
+        }
         return my_works_user_can_access($item, $can_view_all, $user_id);
     }
 }
@@ -130,10 +134,6 @@ if (!function_exists('my_works_can_edit_full')) {
 if (!function_exists('my_works_can_update_status')) {
     function my_works_can_update_status($item, $can_view_all, $user_id)
     {
-        // Tasks on Overview are display-only (status lives in tasks module).
-        if (is_object($item) && !empty($item->item_source) && $item->item_source === 'tasks') {
-            return false;
-        }
         if (my_works_can_edit_full($item, $can_view_all, $user_id)) {
             return true;
         }
@@ -141,7 +141,7 @@ if (!function_exists('my_works_can_update_status')) {
         return $user_id > 0 && (
             (int) $item->created_for === $user_id
             || (function_exists('multi_assignees_includes_user')
-                && multi_assignees_includes_user('my_works_assignees', 'work_id', (int) $item->id, $user_id))
+                && multi_assignees_includes_user('task_assignees', 'task_id', (int) $item->id, $user_id))
         );
     }
 }
@@ -150,6 +150,10 @@ if (!function_exists('my_works_can_delete')) {
     function my_works_can_delete($item, $can_view_all, $user_id)
     {
         if (!function_exists('has_module_access') || !(has_module_access('my_works_delete') || has_module_access('my_works'))) {
+            return false;
+        }
+        // Project tasks also need the Tasks module delete right (same rule as tasks/delete).
+        if (!empty($item->project_id) && !(has_module_access('tasks_delete') || has_module_access('tasks'))) {
             return false;
         }
         if ($can_view_all) {

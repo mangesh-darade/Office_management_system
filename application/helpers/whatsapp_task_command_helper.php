@@ -253,10 +253,9 @@ if (!function_exists('whatsapp_work_list_reply')) {
         $CI =& get_instance();
         $CI->load->helper('my_works_status');
         $rows = $CI->db->select('w.id, w.title, w.status, p.name AS project_name')
-            ->from('my_works w')
+            ->from('tasks w')
             ->join('projects p', 'p.id = w.project_id', 'left')
-            ->where('w.created_for', (int) $user->id)
-            ->where('w.closed_at IS NULL', null, false)
+            ->where('w.assigned_to', (int) $user->id)
             ->where_not_in('w.status', my_works_finished_status_codes())
             ->order_by('w.id', 'DESC')
             ->limit(40)
@@ -359,14 +358,14 @@ if (!function_exists('whatsapp_write_command')) {
                 'title' => $title,
                 'created_by' => (int) $user->id,
                 'created_for' => (int) $user->id,
-                'status' => my_works_status_is_valid('new') ? 'new' : my_works_status_default_code(),
+                'status' => my_works_status_default_code(),
                 'project_id' => $project_id > 0 ? $project_id : null,
             ));
             if ($work_id < 1) {
                 whatsapp_task_command_reply($phone, 'Could not create the work item.');
                 return;
             }
-            multi_assignees_sync('my_works_assignees', 'work_id', $work_id, array((int) $user->id));
+            multi_assignees_sync('task_assignees', 'task_id', $work_id, array((int) $user->id));
             $CI->my_works->log_activity($work_id, (int) $user->id, 'created', 'Work item created (WhatsApp)');
             whatsapp_task_command_reply($phone, 'Work #' . $work_id . ' created: ' . $title);
             return;
@@ -381,7 +380,7 @@ if (!function_exists('whatsapp_write_command')) {
                 return;
             }
             $CI->load->helper('my_works_status');
-            if ($work->closed_at !== null || my_works_status_is_closed($work->status)) {
+            if (my_works_status_is_closed($work->status)) {
                 whatsapp_task_command_reply($phone, 'Work ' . $work_id . ' is already closed.');
                 return;
             }

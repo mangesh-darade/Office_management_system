@@ -2,7 +2,7 @@
 defined('BASEPATH') OR exit('No direct script access allowed');
 
 /**
- * Multi-user assignees for tasks, requirements, and my_works.
+ * Multi-user assignees for tasks and requirements.
  * Primary assignee stays on parent.assigned_to / created_for (first selected).
  */
 
@@ -40,18 +40,6 @@ if (!function_exists('multi_assignees_ensure_schema')) {
                 PRIMARY KEY (`id`),
                 UNIQUE KEY `uq_requirement_assignees_req_user` (`requirement_id`, `user_id`),
                 KEY `idx_requirement_assignees_user` (`user_id`)
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-        }
-
-        if (!$db->table_exists('my_works_assignees')) {
-            $db->query("CREATE TABLE `my_works_assignees` (
-                `id` int(11) unsigned NOT NULL AUTO_INCREMENT,
-                `work_id` int(11) unsigned NOT NULL,
-                `user_id` int(11) unsigned NOT NULL,
-                `created_at` datetime DEFAULT NULL,
-                PRIMARY KEY (`id`),
-                UNIQUE KEY `uq_my_works_assignees_work_user` (`work_id`, `user_id`),
-                KEY `idx_my_works_assignees_user` (`user_id`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         }
     }
@@ -111,7 +99,7 @@ if (!function_exists('multi_assignees_sync')) {
         $CI =& get_instance();
         $db = $CI->db;
         $parent_id = (int) $parent_id;
-        $allowed = array('task_assignees', 'requirement_assignees', 'my_works_assignees');
+        $allowed = array('task_assignees', 'requirement_assignees');
         $fk_allowed = array('task_id', 'requirement_id', 'work_id');
         if ($parent_id < 1 || !in_array($table, $allowed, true) || !in_array($fk_col, $fk_allowed, true)) {
             return;
@@ -152,7 +140,7 @@ if (!function_exists('multi_assignees_list')) {
         $CI =& get_instance();
         $db = $CI->db;
         $parent_id = (int) $parent_id;
-        $allowed = array('task_assignees', 'requirement_assignees', 'my_works_assignees');
+        $allowed = array('task_assignees', 'requirement_assignees');
         $fk_allowed = array('task_id', 'requirement_id', 'work_id');
         if ($parent_id < 1 || !in_array($table, $allowed, true) || !in_array($fk_col, $fk_allowed, true)) {
             return array();
@@ -232,7 +220,7 @@ if (!function_exists('multi_assignees_ids_map')) {
     {
         $CI =& get_instance();
         $db = $CI->db;
-        $allowed = array('task_assignees', 'requirement_assignees', 'my_works_assignees');
+        $allowed = array('task_assignees', 'requirement_assignees');
         $fk_allowed = array('task_id', 'requirement_id', 'work_id');
         if (!in_array($table, $allowed, true) || !in_array($fk_col, $fk_allowed, true)) {
             return array();
@@ -280,7 +268,7 @@ if (!function_exists('multi_assignees_names_map')) {
     {
         $CI =& get_instance();
         $db = $CI->db;
-        $allowed = array('task_assignees', 'requirement_assignees', 'my_works_assignees');
+        $allowed = array('task_assignees', 'requirement_assignees');
         $fk_allowed = array('task_id', 'requirement_id', 'work_id');
         if (!in_array($table, $allowed, true) || !in_array($fk_col, $fk_allowed, true)) {
             return array();
@@ -406,7 +394,7 @@ if (!function_exists('multi_assignees_apply_hierarchy_filter')) {
         $allowed_ids = array_map('intval', $allowed_ids);
         $ids_sql = implode(',', $allowed_ids);
 
-        $allowed_tables = array('task_assignees', 'requirement_assignees', 'my_works_assignees');
+        $allowed_tables = array('task_assignees', 'requirement_assignees');
         $fk_allowed = array('task_id', 'requirement_id', 'work_id');
         $use_junction = in_array($junction_table, $allowed_tables, true)
             && in_array($fk_col, $fk_allowed, true)
@@ -447,7 +435,7 @@ if (!function_exists('multi_assignees_apply_user_match')) {
         if ($match_user_id < 1) {
             return $db;
         }
-        $allowed_tables = array('task_assignees', 'requirement_assignees', 'my_works_assignees');
+        $allowed_tables = array('task_assignees', 'requirement_assignees');
         $fk_allowed = array('task_id', 'requirement_id', 'work_id');
         $use_junction = in_array($junction_table, $allowed_tables, true)
             && in_array($fk_col, $fk_allowed, true)

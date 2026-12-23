@@ -15,52 +15,21 @@ if (!function_exists('my_works_max_attachments_per_submit')) {
     }
 }
 
-if (!function_exists('my_works_sync_legacy_attachment_columns')) {
-    /**
-     * Keep legacy my_works.attachment_* in sync with first attachment row.
-     */
-    function my_works_sync_legacy_attachment_columns($db, $work_id)
-    {
-        $work_id = (int) $work_id;
-        if ($work_id < 1 || !$db->table_exists('my_work_attachments')) {
-            return;
-        }
-        $first = $db->from('my_work_attachments')
-            ->where('work_id', $work_id)
-            ->order_by('sort_order', 'ASC')
-            ->order_by('id', 'ASC')
-            ->limit(1)
-            ->get()
-            ->row();
-        if ($first) {
-            $db->where('id', $work_id)->update('my_works', array(
-                'attachment_original' => $first->original_name,
-                'attachment_stored'   => $first->stored_name,
-            ));
-            return;
-        }
-        $db->where('id', $work_id)->update('my_works', array(
-            'attachment_original' => null,
-            'attachment_stored'   => null,
-        ));
-    }
-}
-
 if (!function_exists('my_works_attachment_item_meta')) {
     /**
      * @param int    $work_id
-     * @param object $att Row from my_work_attachments
+     * @param object $att Row from task_attachments (file_name, file_path)
      * @return array
      */
     function my_works_attachment_item_meta($work_id, $att)
     {
         $work_id = (int) $work_id;
-        $name = !empty($att->original_name) ? (string) $att->original_name : (string) $att->stored_name;
-        $stored = (string) $att->stored_name;
+        $stored = (string) $att->file_path;
+        $name = !empty($att->file_name) ? (string) $att->file_name : basename($stored);
         $kind = my_works_attachment_kind($name, $stored);
         $size_label = '';
-        if (!empty($att->file_size)) {
-            $size_label = my_works_format_file_size((int) $att->file_size);
+        if (!empty($att->size_bytes)) {
+            $size_label = my_works_format_file_size((int) $att->size_bytes);
         }
         return array(
             'id'           => (int) $att->id,
@@ -83,12 +52,11 @@ if (!function_exists('my_works_attachments_for_work')) {
     function my_works_attachments_for_work($db, $work_id)
     {
         $work_id = (int) $work_id;
-        if ($work_id < 1 || !$db->table_exists('my_work_attachments')) {
+        if ($work_id < 1) {
             return array();
         }
-        $rows = $db->from('my_work_attachments')
-            ->where('work_id', $work_id)
-            ->order_by('sort_order', 'ASC')
+        $rows = $db->from('task_attachments')
+            ->where('task_id', $work_id)
             ->order_by('id', 'ASC')
             ->get()
             ->result();
@@ -103,22 +71,21 @@ if (!function_exists('my_works_attachments_for_work')) {
 if (!function_exists('my_works_attachments_bulk_map')) {
     /**
      * @param int[] $work_ids
-     * @return array<int, array> work_id => attachment meta arrays
+     * @return array<int, array> task id => attachment meta arrays
      */
     function my_works_attachments_bulk_map($db, array $work_ids)
     {
         $map = array();
         $work_ids = array_values(array_unique(array_filter(array_map('intval', $work_ids))));
-        if (empty($work_ids) || !$db->table_exists('my_work_attachments')) {
+        if (empty($work_ids)) {
             return $map;
         }
-        $db->from('my_work_attachments')
-            ->where_in('work_id', $work_ids)
-            ->order_by('sort_order', 'ASC')
+        $db->from('task_attachments')
+            ->where_in('task_id', $work_ids)
             ->order_by('id', 'ASC');
         $rows = $db->get()->result();
         foreach ($rows as $row) {
-            $wid = (int) $row->work_id;
+            $wid = (int) $row->task_id;
             if (!isset($map[$wid])) {
                 $map[$wid] = array();
             }
@@ -157,7 +124,7 @@ if (!function_exists('my_works_attachments_summary')) {
 
 if (!function_exists('my_works_row_attachments')) {
     /**
-     * Attachments for a list/detail row (bulk map or legacy fallback).
+     * Attachments for a list/detail row.
      *
      * @param object     $row
      * @param array|null $attachments_map work_id => meta arrays
@@ -173,23 +140,28 @@ if (!function_exists('my_works_row_attachments')) {
             return $attachments_map[$work_id];
         }
         $CI =& get_instance();
-        $atts = my_works_attachments_for_work($CI->db, $work_id);
-        if (!empty($atts)) {
-            return $atts;
-        }
-        $legacy = my_works_attachment_meta($row);
-        return $legacy ? array($legacy) : array();
+        return my_works_attachments_for_work($CI->db, $work_id);
     }
 }
 
 if (!function_exists('my_works_delete_attachment_file')) {
+    /**
+     * @param string $stored_name Path under the site root (task_attachments.file_path),
+     *                            or a bare file name in the Second Brain upload folder.
+     */
     function my_works_delete_attachment_file($stored_name)
     {
         $stored_name = trim((string) $stored_name);
-        if ($stored_name === '') {
+        if ($stored_name === '' || strpos($stored_name, '..') !== false) {
             return;
         }
-        $path = FCPATH . my_works_attachments_upload_dir() . $stored_name;
+        if (strpos($stored_name, '/') === false) {
+            $stored_name = my_works_attachments_upload_dir() . $stored_name;
+        }
+        if (strpos($stored_name, 'uploads/my_works/') !== 0 && strpos($stored_name, 'uploads/tasks/') !== 0) {
+            return;
+        }
+        $path = FCPATH . $stored_name;
         if (is_file($path)) {
             @unlink($path);
         }

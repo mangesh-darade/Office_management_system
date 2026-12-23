@@ -64,7 +64,7 @@ if (!function_exists('my_works_user_in_personal_scope')) {
         $work_id = isset($work->id) ? (int) $work->id : 0;
         if ($work_id > 0 && function_exists('multi_assignees_includes_user')) {
             foreach ($ids as $uid) {
-                if (multi_assignees_includes_user('my_works_assignees', 'work_id', $work_id, (int) $uid)) {
+                if (multi_assignees_includes_user('task_assignees', 'task_id', $work_id, (int) $uid)) {
                     return true;
                 }
             }
@@ -104,9 +104,9 @@ if (!function_exists('my_works_status_labels')) {
             return $labels;
         }
         return array(
-            'new'         => 'New',
+            'pending'     => 'Pending',
             'in_progress' => 'In Progress',
-            'closed'      => 'Closed',
+            'completed'   => 'Completed',
         );
     }
 }
@@ -124,9 +124,9 @@ if (!function_exists('my_works_status_colors')) {
             return $colors;
         }
         return array(
-            'new'         => 'secondary',
+            'pending'     => 'secondary',
             'in_progress' => 'primary',
-            'closed'      => 'success',
+            'completed'   => 'success',
         );
     }
 }
@@ -309,7 +309,7 @@ if (!function_exists('my_works_notify_assignee')) {
         $msg = 'A work item was assigned to you: ' . $title;
         if ($CI->db->table_exists('notifications')) {
             $CI->load->model('Notification_model', 'notif');
-            $CI->notif->create($assignee_user_id, 'My Works assignment', $msg, 'info', 'my_works', $work_id, $url);
+            $CI->notif->create($assignee_user_id, 'My Works assignment', $msg, 'info', 'tasks', $work_id, $url);
         }
     }
 }
@@ -388,12 +388,6 @@ if (!function_exists('my_works_matrix_high_effort')) {
             return true;
         }
         if (isset($row->status) && (string) $row->status === 'in_progress') {
-            return true;
-        }
-        if (!empty($row->task_id)) {
-            return true;
-        }
-        if (!empty($row->attachment_stored)) {
             return true;
         }
         return false;
@@ -561,7 +555,7 @@ if (!function_exists('my_works_attachment_badge_label')) {
 
 if (!function_exists('my_works_attachment_meta')) {
     /**
-     * @param object $row Work row with attachment_original, attachment_stored
+     * @param object $row Work row (first file from task_attachments)
      * @return array|null
      */
     function my_works_attachment_meta($row)
@@ -570,39 +564,8 @@ if (!function_exists('my_works_attachment_meta')) {
             return null;
         }
         $CI =& get_instance();
-        if ($CI->db->table_exists('my_work_attachments')) {
-            $atts = my_works_attachments_for_work($CI->db, (int) $row->id);
-            if (!empty($atts)) {
-                return $atts[0];
-            }
-        }
-        if (empty($row->attachment_stored)) {
-            return null;
-        }
-        $name = !empty($row->attachment_original) ? (string) $row->attachment_original : (string) $row->attachment_stored;
-        $kind = my_works_attachment_kind($name, (string) $row->attachment_stored);
-        $size_label = '';
-        $stored = (string) $row->attachment_stored;
-        if ($stored !== '') {
-            $path = FCPATH . 'uploads/my_works/' . $stored;
-            if (is_file($path)) {
-                $bytes = (int) filesize($path);
-                if ($bytes > 0) {
-                    $size_label = my_works_format_file_size($bytes);
-                }
-            }
-        }
-        return array(
-            'name'         => $name,
-            'kind'         => $kind,
-            'icon'         => my_works_attachment_icon_class($kind),
-            'label'        => my_works_attachment_badge_label($kind),
-            'download_url' => site_url('my-works/' . (int) $row->id . '/download'),
-            'preview_url'  => site_url('my-works/' . (int) $row->id . '/preview'),
-            'can_preview'  => in_array($kind, array('video', 'image', 'audio'), true),
-            'is_video'     => ($kind === 'video'),
-            'size_label'   => $size_label,
-        );
+        $atts = my_works_attachments_for_work($CI->db, (int) $row->id);
+        return !empty($atts) ? $atts[0] : null;
     }
 }
 
@@ -703,12 +666,12 @@ if (!function_exists('my_works_lane_updates_for_drop')) {
         $yesterday = date('Y-m-d', strtotime('-1 day'));
         $tomorrow = date('Y-m-d', strtotime('+1 day'));
         $backlog_date = date('Y-m-d', strtotime('-3 days'));
-        $current_status = isset($item->status) ? strtolower(trim((string) $item->status)) : 'new';
+        $current_status = isset($item->status) ? strtolower(trim((string) $item->status)) : 'pending';
         $tags = my_works_parse_tags(isset($item->tag) ? $item->tag : '');
         $updates = array();
 
         if ($lane === 'need_discussion') {
-            $updates['status'] = 'need_discussion';
+            $updates['status'] = 'need_discuss';
             $has_discussion_tag = false;
             foreach ($tags as $tag) {
                 if (strpos(strtolower((string) $tag), 'discussion') !== false) {
@@ -723,7 +686,7 @@ if (!function_exists('my_works_lane_updates_for_drop')) {
             return $updates;
         }
 
-        if (in_array($current_status, array('need_discussion', 'needs_discussion', 'postponed'), true)) {
+        if (in_array($current_status, array('need_discuss', 'postponed'), true)) {
             $updates['status'] = 'in_progress';
         }
 
@@ -779,35 +742,31 @@ if (!function_exists('my_works_fetch_last_activity_dates')) {
         $db = $CI->db;
         $dates = array();
 
-        if ($db->table_exists('my_work_activity')) {
-            $rows = $db->select('work_id, MAX(created_at) AS last_at', false)
-                ->from('my_work_activity')
-                ->where_in('work_id', $work_ids)
-                ->group_by('work_id')
-                ->get()
-                ->result();
-            foreach ($rows as $row) {
-                $wid = (int) $row->work_id;
-                if ($wid > 0 && !empty($row->last_at)) {
-                    $dates[$wid] = substr((string) $row->last_at, 0, 10);
-                }
+        $rows = $db->select('task_id, MAX(created_at) AS last_at', false)
+            ->from('task_activity')
+            ->where_in('task_id', $work_ids)
+            ->group_by('task_id')
+            ->get()
+            ->result();
+        foreach ($rows as $row) {
+            $wid = (int) $row->task_id;
+            if ($wid > 0 && !empty($row->last_at)) {
+                $dates[$wid] = substr((string) $row->last_at, 0, 10);
             }
         }
 
-        if ($db->table_exists('my_work_comments')) {
-            $rows = $db->select('work_id, MAX(created_at) AS last_at', false)
-                ->from('my_work_comments')
-                ->where_in('work_id', $work_ids)
-                ->group_by('work_id')
-                ->get()
-                ->result();
-            foreach ($rows as $row) {
-                $wid = (int) $row->work_id;
-                if ($wid > 0 && !empty($row->last_at)) {
-                    $day = substr((string) $row->last_at, 0, 10);
-                    if (!isset($dates[$wid]) || $day > $dates[$wid]) {
-                        $dates[$wid] = $day;
-                    }
+        $rows = $db->select('task_id, MAX(created_at) AS last_at', false)
+            ->from('task_comments')
+            ->where_in('task_id', $work_ids)
+            ->group_by('task_id')
+            ->get()
+            ->result();
+        foreach ($rows as $row) {
+            $wid = (int) $row->task_id;
+            if ($wid > 0 && !empty($row->last_at)) {
+                $day = substr((string) $row->last_at, 0, 10);
+                if (!isset($dates[$wid]) || $day > $dates[$wid]) {
+                    $dates[$wid] = $day;
                 }
             }
         }
@@ -830,10 +789,6 @@ if (!function_exists('my_works_dashboard_row_last_touch_date')) {
         if (!empty($row->updated_at)) {
             $max = substr((string) $row->updated_at, 0, 10);
         }
-        // Task rows share numeric IDs with my_works — skip activity map for them.
-        if (!empty($row->item_source) && $row->item_source === 'tasks') {
-            return $max;
-        }
         $wid = isset($row->id) ? (int) $row->id : 0;
         if ($wid > 0 && isset($last_activity_dates[$wid])) {
             $activity_day = (string) $last_activity_dates[$wid];
@@ -847,7 +802,7 @@ if (!function_exists('my_works_dashboard_row_last_touch_date')) {
 
 if (!function_exists('my_works_dashboard_item_url')) {
     /**
-     * Detail URL for an Overview lane row (my_works or tasks).
+     * Detail URL for an Overview lane row.
      *
      * @param object $row
      * @return string
@@ -858,36 +813,22 @@ if (!function_exists('my_works_dashboard_item_url')) {
         if ($id < 1) {
             return site_url('my-works');
         }
-        if (!empty($row->item_source) && $row->item_source === 'tasks') {
-            return site_url('tasks/' . $id);
-        }
         return site_url('my-works/' . $id);
     }
 }
 
 if (!function_exists('my_works_dashboard_task_status_label')) {
     /**
-     * Human label for tasks.status codes on Overview (not my_works statuses).
+     * Status label on Overview rows (Settings > Statuses).
      *
      * @param string $code
      * @return string
      */
     function my_works_dashboard_task_status_label($code)
     {
-        $code = strtolower(trim((string) $code));
-        $map = array(
-            'pending'     => 'Pending',
-            'in_progress' => 'In Progress',
-            'blocked'     => 'Blocked',
-            'completed'   => 'Completed',
-        );
-        if (isset($map[$code])) {
-            return $map[$code];
-        }
-        if ($code === '') {
-            return 'Pending';
-        }
-        return ucwords(str_replace('_', ' ', $code));
+        $CI =& get_instance();
+        $CI->load->helper('my_works_status');
+        return my_works_status_label($code);
     }
 }
 
@@ -898,14 +839,9 @@ if (!function_exists('my_works_dashboard_task_status_bootstrap')) {
      */
     function my_works_dashboard_task_status_bootstrap($code)
     {
-        $code = strtolower(trim((string) $code));
-        $map = array(
-            'pending'     => 'secondary',
-            'in_progress' => 'primary',
-            'blocked'     => 'danger',
-            'completed'   => 'success',
-        );
-        return isset($map[$code]) ? $map[$code] : 'secondary';
+        $CI =& get_instance();
+        $CI->load->helper('my_works_status');
+        return my_works_status_bootstrap_class($code);
     }
 }
 
@@ -916,14 +852,9 @@ if (!function_exists('my_works_dashboard_task_status_hex')) {
      */
     function my_works_dashboard_task_status_hex($code)
     {
-        $code = strtolower(trim((string) $code));
-        $map = array(
-            'pending'     => '#6c757d',
-            'in_progress' => '#0d6efd',
-            'blocked'     => '#dc3545',
-            'completed'   => '#198754',
-        );
-        return isset($map[$code]) ? $map[$code] : '#6c757d';
+        $CI =& get_instance();
+        $CI->load->helper('my_works_status');
+        return my_works_status_hex_color($code);
     }
 }
 
@@ -966,7 +897,7 @@ if (!function_exists('my_works_dashboard_lane_for_row')) {
             return null;
         }
 
-        if ($st === 'need_discussion' || $st === 'needs_discussion') {
+        if ($st === 'need_discuss') {
             return 'need_discussion';
         }
 
@@ -1020,10 +951,6 @@ if (!function_exists('my_works_build_dashboard_sections')) {
         $CI->load->helper('my_works_status');
         $work_ids = array();
         foreach ($rows as $row) {
-            // Activity dates are my_works-only — never mix task IDs into that lookup.
-            if (!empty($row->item_source) && $row->item_source === 'tasks') {
-                continue;
-            }
             if (isset($row->id)) {
                 $work_ids[] = (int) $row->id;
             }

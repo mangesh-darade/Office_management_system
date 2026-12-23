@@ -8,7 +8,6 @@ defined('BASEPATH') OR exit('No direct script access allowed');
 $config['schema_automation'] = array(
     array('type' => 'helper', 'helper' => 'org_schema', 'function' => 'org_schema_ensure_all', 'label' => 'Org structure'),
     array('type' => 'helper', 'helper' => 'permissions_schema', 'function' => 'permissions_schema_ensure', 'label' => 'Permissions'),
-    array('type' => 'helper', 'helper' => 'my_works_schema', 'function' => 'my_works_schema_ensure', 'label' => 'My works'),
     array('type' => 'helper', 'helper' => 'notifications_schema', 'function' => 'notifications_schema_ensure_push_subscriptions', 'label' => 'Push subscriptions'),
     array('type' => 'helper', 'helper' => 'clients_schema', 'function' => 'clients_schema_ensure', 'label' => 'Clients'),
     array('type' => 'helper', 'helper' => 'subscription_builder_schema', 'function' => 'subscription_builder_schema_ensure', 'label' => 'Subscription Builder'),

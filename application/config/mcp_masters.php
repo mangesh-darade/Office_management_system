@@ -231,14 +231,14 @@ $config['mcp_masters'] = array(
         ),
     ),
     'my_works' => array(
-        'table' => 'my_works', 'label' => 'Second Brain item', 'actions' => $no_delete,
-        'actor_fields' => array('created_by'), 'status_type' => 'my_works',
-        'filters' => array('created_for', 'created_by', 'status', 'project_id', 'client_id', 'task_id', 'work_type'),
+        'table' => 'tasks', 'label' => 'Second Brain item (task)', 'actions' => $no_delete,
+        'actor_fields' => array('created_by'), 'status_type' => 'tasks',
+        'filters' => array('assigned_to', 'created_by', 'status', 'project_id', 'client_id', 'work_type'),
         'fields' => array(
-            'title' => array('string', 255, true), 'details' => array('text'), 'tag' => array('string', 255), 'url' => array('string', 500),
-            'created_for' => array('int', 0, true), 'status' => array('string', 50), 'is_urgent' => array('bool'), 'is_important' => array('bool'),
+            'title' => array('string', 255, true), 'description' => array('text'), 'tag' => array('string', 255), 'reference_url' => array('string', 500),
+            'assigned_to' => array('int', 0, true), 'status' => array('string', 50), 'is_urgent' => array('bool'), 'is_important' => array('bool'),
             'due_date' => array('date'), 'estimate_hours' => array('decimal'), 'actual_hours' => array('decimal'),
-            'task_id' => array('int'), 'client_id' => array('int'), 'project_id' => array('int'), 'work_type' => array('string', 50),
+            'client_id' => array('int'), 'project_id' => array('int'), 'work_type' => array('string', 50),
         ),
     ),
     'todays_plan' => array(
@@ -279,5 +279,5 @@ $config['mcp_master_modules'] = array(
     'activity_log' => 'activity', 'users' => 'users', 'employees' => 'employees', 'clients' => 'clients', 'lead_mapping' => 'lead_mapping',
     'projects' => 'projects', 'tasks' => 'tasks', 'task_history' => 'tasks', 'requirements' => 'requirements',
     'timesheets' => 'timesheets', 'timesheet_entries' => 'timesheets', 'releases' => 'releases', 'defects' => 'defects',
-    'my_works' => 'my_works', 'todays_plan' => 'todays_plan', 'daily_activity' => 'daily_activity',
+    'my_works' => 'tasks', 'todays_plan' => 'todays_plan', 'daily_activity' => 'daily_activity',
 );

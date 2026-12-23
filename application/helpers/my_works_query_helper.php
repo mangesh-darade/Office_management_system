@@ -53,7 +53,7 @@ if (!function_exists('my_works_sanitize_filters')) {
 
 if (!function_exists('my_works_warm_schema_cache')) {
     /**
-     * Pre-load my_works column map before building list queries.
+     * Pre-load the tasks column map before building list queries.
      * schema_table_has_column() calls list_fields() on first use and resets the active QB.
      */
     function my_works_warm_schema_cache($db)
@@ -63,11 +63,11 @@ if (!function_exists('my_works_warm_schema_cache')) {
             return;
         }
         $done = true;
-        schema_table_has_column($db, 'my_works', 'client_id');
-        schema_table_has_column($db, 'my_works', 'project_id');
-        schema_table_has_column($db, 'my_works', 'work_type');
-        schema_table_has_column($db, 'my_works', 'due_date');
-        schema_table_has_column($db, 'my_works', 'closed_at');
+        schema_table_has_column($db, 'tasks', 'client_id');
+        schema_table_has_column($db, 'tasks', 'project_id');
+        schema_table_has_column($db, 'tasks', 'work_type');
+        schema_table_has_column($db, 'tasks', 'due_date');
+        schema_table_has_column($db, 'tasks', 'completed_at');
     }
 }
 
@@ -103,7 +103,7 @@ if (!function_exists('my_works_begin_scoped_query')) {
     {
         my_works_warm_query_caches($db);
         $db->reset_query();
-        $db->from('my_works w');
+        $db->from('tasks w');
         my_works_apply_list_scope($db, $can_view_all, $user_id);
         my_works_apply_filters_to_query($db, $filters, $include_status);
     }
@@ -126,9 +126,9 @@ if (!function_exists('my_works_apply_filters_to_query')) {
             $CI->load->helper('multi_assignee');
             multi_assignees_apply_user_match(
                 $db,
-                'w.created_for',
-                'my_works_assignees',
-                'work_id',
+                'w.assigned_to',
+                'task_assignees',
+                'task_id',
                 'w.id',
                 (int) $filters['created_for']
             );
@@ -136,13 +136,13 @@ if (!function_exists('my_works_apply_filters_to_query')) {
         if ($filters['created_by'] > 0) {
             $db->where('w.created_by', $filters['created_by']);
         }
-        if (!empty($filters['client_id']) && schema_table_has_column($db, 'my_works', 'client_id')) {
+        if (!empty($filters['client_id']) && schema_table_has_column($db, 'tasks', 'client_id')) {
             $db->where('w.client_id', (int) $filters['client_id']);
         }
-        if (!empty($filters['project_id']) && schema_table_has_column($db, 'my_works', 'project_id')) {
+        if (!empty($filters['project_id']) && schema_table_has_column($db, 'tasks', 'project_id')) {
             $db->where('w.project_id', (int) $filters['project_id']);
         }
-        if ($filters['work_type'] !== '' && schema_table_has_column($db, 'my_works', 'work_type')) {
+        if ($filters['work_type'] !== '' && schema_table_has_column($db, 'tasks', 'work_type')) {
             $CI =& get_instance();
             $CI->load->helper('types');
             if (module_type_is_valid($filters['work_type'], 'my_works')) {
@@ -156,9 +156,9 @@ if (!function_exists('my_works_apply_filters_to_query')) {
             $CI->load->helper('multi_assignee');
             multi_assignees_apply_user_match(
                 $db,
-                'w.created_for',
-                'my_works_assignees',
-                'work_id',
+                'w.assigned_to',
+                'task_assignees',
+                'task_id',
                 'w.id',
                 (int) $filters['current_user_id']
             );
@@ -166,7 +166,7 @@ if (!function_exists('my_works_apply_filters_to_query')) {
         if ($filters['q'] !== '') {
             $db->group_start()
                 ->like('w.title', $filters['q'])
-                ->or_like('w.details', $filters['q'])
+                ->or_like('w.description', $filters['q'])
                 ->or_like('w.tag', $filters['q'])
             ->group_end();
         }
@@ -176,7 +176,7 @@ if (!function_exists('my_works_apply_filters_to_query')) {
         if ($filters['important_only']) {
             $db->where('w.is_important', 1);
         }
-        if ($filters['overdue_only'] && schema_table_has_column($db, 'my_works', 'due_date')) {
+        if ($filters['overdue_only'] && schema_table_has_column($db, 'tasks', 'due_date')) {
             $db->where('w.due_date IS NOT NULL', null, false);
             $db->where('w.due_date <', date('Y-m-d'));
             my_works_warm_status_cache();
@@ -201,32 +201,33 @@ if (!function_exists('my_works_fetch_rows')) {
     {
         my_works_warm_query_caches($db);
         $db->reset_query();
-        $db->select('w.*, cb.name AS created_by_name, cb.email AS created_by_email, cf.name AS created_for_name, cf.email AS created_for_email', false);
-        if ($db->table_exists('clients') && schema_table_has_column($db, 'my_works', 'client_id')) {
+        $CI =& get_instance();
+        $CI->load->model('My_work_model');
+        $db->select($CI->My_work_model->select_fields() . ', cb.name AS created_by_name, cb.email AS created_by_email, cf.name AS created_for_name, cf.email AS created_for_email', false);
+        if ($db->table_exists('clients') && schema_table_has_column($db, 'tasks', 'client_id')) {
             $db->select('cl.company_name AS client_name', false);
         }
-        if ($db->table_exists('projects') && schema_table_has_column($db, 'my_works', 'project_id')) {
+        if ($db->table_exists('projects') && schema_table_has_column($db, 'tasks', 'project_id')) {
             $db->select('p.name AS project_name', false);
         }
-        $db->from('my_works w');
+        $db->from('tasks w');
         $db->join('users cb', 'cb.id = w.created_by', 'left');
-        $db->join('users cf', 'cf.id = w.created_for', 'left');
-        if ($db->table_exists('clients') && schema_table_has_column($db, 'my_works', 'client_id')) {
+        $db->join('users cf', 'cf.id = w.assigned_to', 'left');
+        if ($db->table_exists('clients') && schema_table_has_column($db, 'tasks', 'client_id')) {
             $db->join('clients cl', 'cl.id = w.client_id', 'left');
         }
-        if ($db->table_exists('projects') && schema_table_has_column($db, 'my_works', 'project_id')) {
+        if ($db->table_exists('projects') && schema_table_has_column($db, 'tasks', 'project_id')) {
             $db->join('projects p', 'p.id = w.project_id', 'left');
         }
         my_works_apply_list_scope($db, $can_view_all, $user_id);
         my_works_apply_filters_to_query($db, $filters, true);
         if ($open_only && empty($filters['status'])) {
-            $CI =& get_instance();
             $CI->load->helper('my_works_status');
             my_works_apply_open_status_filter($db, 'w.status');
         }
         $db->order_by('w.is_urgent', 'DESC');
         $db->order_by('w.is_important', 'DESC');
-        if (schema_table_has_column($db, 'my_works', 'due_date')) {
+        if (schema_table_has_column($db, 'tasks', 'due_date')) {
             $db->order_by('w.due_date', 'ASC');
         }
         $db->order_by('w.updated_at', 'DESC');
@@ -270,7 +271,7 @@ if (!function_exists('my_works_fetch_stats')) {
         my_works_apply_open_status_filter($db, 'w.status');
         $stats['urgent'] = (int) $db->count_all_results();
 
-        if (schema_table_has_column($db, 'my_works', 'due_date')) {
+        if (schema_table_has_column($db, 'tasks', 'due_date')) {
             $tmp = $filters;
             $tmp['status'] = '';
             $tmp['overdue_only'] = 0;
@@ -284,14 +285,14 @@ if (!function_exists('my_works_fetch_stats')) {
         if ($uid > 0) {
             my_works_warm_query_caches($db);
             $db->reset_query();
-            $db->from('my_works w');
+            $db->from('tasks w');
             my_works_apply_list_scope($db, $can_view_all, $user_id);
             $CI->load->helper('multi_assignee');
             multi_assignees_apply_user_match(
                 $db,
-                'w.created_for',
-                'my_works_assignees',
-                'work_id',
+                'w.assigned_to',
+                'task_assignees',
+                'task_id',
                 'w.id',
                 (int) $uid
             );
@@ -339,7 +340,7 @@ if (!function_exists('my_works_list_view_data')) {
         $assignee_names_map = array();
         if (!empty($work_ids) && function_exists('multi_assignees_names_map')) {
             $CI->load->helper('multi_assignee');
-            $assignee_names_map = multi_assignees_names_map('my_works_assignees', 'work_id', $work_ids);
+            $assignee_names_map = multi_assignees_names_map('task_assignees', 'task_id', $work_ids);
         }
         $filter_users = my_works_filter_users_for_dropdown($db, $can_view_all, $user_id, $role_id);
         return array(
@@ -380,53 +381,51 @@ if (!function_exists('my_works_fetch_recent_feed')) {
         $limit = max(1, min(100, (int) $limit));
         $feed = array();
 
-        if ($db->table_exists('my_work_activity')) {
-            $db->select('a.id, a.work_id, a.user_id, a.action, a.detail, a.created_at, u.name AS user_name, w.title AS work_title', false);
-            $db->from('my_work_activity a');
-            $db->join('my_works w', 'w.id = a.work_id');
-            $db->join('users u', 'u.id = a.user_id', 'left');
-            my_works_apply_list_scope($db, $can_view_all, $user_id);
-            $db->order_by('a.id', 'DESC');
-            $db->limit($limit);
-            foreach ($db->get()->result() as $row) {
-                $detail = trim((string) $row->detail);
-                $text = (string) $row->action;
-                if ($detail !== '') {
-                    $text .= ': ' . $detail;
-                }
-                $feed[] = array(
-                    'type'       => 'activity',
-                    'sort_key'   => (string) $row->created_at . '-a' . (int) $row->id,
-                    'work_id'    => (int) $row->work_id,
-                    'work_title' => (string) $row->work_title,
-                    'user_id'    => (int) $row->user_id,
-                    'user_name'  => (string) $row->user_name,
-                    'text'       => $text,
-                    'created_at' => (string) $row->created_at,
-                );
+        $CI =& get_instance();
+        $CI->load->model('Task_model');
+        $db->select('a.id, a.task_id, a.user_id, a.action, a.old_value, a.new_value, a.created_at, u.name AS user_name, w.title AS work_title', false);
+        $db->from('task_activity a');
+        $db->join('tasks w', 'w.id = a.task_id');
+        $db->join('users u', 'u.id = a.user_id', 'left');
+        my_works_apply_list_scope($db, $can_view_all, $user_id);
+        $db->order_by('a.id', 'DESC');
+        $db->limit($limit);
+        foreach ($db->get()->result() as $row) {
+            $detail = trim($CI->Task_model->format_activity_detail($row));
+            $text = str_replace('_', ' ', (string) $row->action);
+            if ($detail !== '') {
+                $text .= ': ' . $detail;
             }
+            $feed[] = array(
+                'type'       => 'activity',
+                'sort_key'   => (string) $row->created_at . '-a' . (int) $row->id,
+                'work_id'    => (int) $row->task_id,
+                'work_title' => (string) $row->work_title,
+                'user_id'    => (int) $row->user_id,
+                'user_name'  => (string) $row->user_name,
+                'text'       => $text,
+                'created_at' => (string) $row->created_at,
+            );
         }
 
-        if ($db->table_exists('my_work_comments')) {
-            $db->select('c.id, c.work_id, c.user_id, c.comment, c.created_at, u.name AS user_name, w.title AS work_title', false);
-            $db->from('my_work_comments c');
-            $db->join('my_works w', 'w.id = c.work_id');
-            $db->join('users u', 'u.id = c.user_id', 'left');
-            my_works_apply_list_scope($db, $can_view_all, $user_id);
-            $db->order_by('c.id', 'DESC');
-            $db->limit($limit);
-            foreach ($db->get()->result() as $row) {
-                $feed[] = array(
-                    'type'       => 'comment',
-                    'sort_key'   => (string) $row->created_at . '-c' . (int) $row->id,
-                    'work_id'    => (int) $row->work_id,
-                    'work_title' => (string) $row->work_title,
-                    'user_id'    => (int) $row->user_id,
-                    'user_name'  => (string) $row->user_name,
-                    'text'       => (string) $row->comment,
-                    'created_at' => (string) $row->created_at,
-                );
-            }
+        $db->select('c.id, c.task_id, c.user_id, c.comment, c.created_at, u.name AS user_name, w.title AS work_title', false);
+        $db->from('task_comments c');
+        $db->join('tasks w', 'w.id = c.task_id');
+        $db->join('users u', 'u.id = c.user_id', 'left');
+        my_works_apply_list_scope($db, $can_view_all, $user_id);
+        $db->order_by('c.id', 'DESC');
+        $db->limit($limit);
+        foreach ($db->get()->result() as $row) {
+            $feed[] = array(
+                'type'       => 'comment',
+                'sort_key'   => (string) $row->created_at . '-c' . (int) $row->id,
+                'work_id'    => (int) $row->task_id,
+                'work_title' => (string) $row->work_title,
+                'user_id'    => (int) $row->user_id,
+                'user_name'  => (string) $row->user_name,
+                'text'       => (string) $row->comment,
+                'created_at' => (string) $row->created_at,
+            );
         }
 
         usort($feed, function ($a, $b) {
@@ -447,7 +446,7 @@ if (!function_exists('my_works_overview_item_payload')) {
     {
         $statusLabels = my_works_status_labels();
         $statusColors = my_works_status_colors();
-        $st = isset($row->status) ? (string) $row->status : 'new';
+        $st = isset($row->status) ? (string) $row->status : my_works_status_default_code();
         $wid = (int) $row->id;
         $atts = isset($attachments_map[$wid]) ? $attachments_map[$wid] : array();
         $details = isset($row->details) ? trim(strip_tags((string) $row->details)) : '';
@@ -509,268 +508,14 @@ if (!function_exists('my_works_overview_item_payload')) {
 
 if (!function_exists('my_works_overview_task_status_codes')) {
     /**
-     * Task module statuses that can appear on Overview project lanes.
+     * Statuses offered on Overview rows (Settings > Statuses, tasks).
      *
      * @return string[]
      */
     function my_works_overview_task_status_codes()
     {
-        return array('pending', 'in_progress', 'blocked', 'completed');
-    }
-}
-
-if (!function_exists('my_works_normalize_task_for_overview')) {
-    /**
-     * Shape a tasks-table row like a my_works dashboard row (project section only).
-     *
-     * @param object $row
-     * @return object
-     */
-    function my_works_normalize_task_for_overview($row)
-    {
-        if (!is_object($row)) {
-            return $row;
-        }
-        $row->item_source = 'tasks';
-        $assigned = isset($row->assigned_to) ? (int) $row->assigned_to : 0;
-        $row->created_for = $assigned;
-        if (!isset($row->created_for_name) || $row->created_for_name === null || $row->created_for_name === '') {
-            if (!empty($row->assignee_name)) {
-                $row->created_for_name = (string) $row->assignee_name;
-            } elseif (!empty($row->assignee_user_name)) {
-                $row->created_for_name = (string) $row->assignee_user_name;
-            } elseif (!empty($row->assignee_full_name)) {
-                $row->created_for_name = (string) $row->assignee_full_name;
-            } else {
-                $row->created_for_name = '';
-            }
-        }
-        if (!isset($row->created_for_email) || $row->created_for_email === null) {
-            $row->created_for_email = !empty($row->assignee_email) ? (string) $row->assignee_email : '';
-        }
-        if (!isset($row->tag)) {
-            $row->tag = '';
-        }
-        if (!isset($row->is_urgent)) {
-            $row->is_urgent = 0;
-        }
-        if (!isset($row->is_important)) {
-            $row->is_important = 0;
-        }
-        if (!isset($row->closed_at)) {
-            $row->closed_at = null;
-        }
-        return $row;
-    }
-}
-
-if (!function_exists('my_works_fetch_overview_project_tasks')) {
-    /**
-     * Open project tasks for Overview Project section (same filters/scope as Team cart where possible).
-     *
-     * @param CI_DB_query_builder $db
-     * @param array $filters
-     * @param bool $can_view_all
-     * @param int $user_id
-     * @param int|null $limit
-     * @return object[]
-     */
-    function my_works_fetch_overview_project_tasks($db, array $filters, $can_view_all, $user_id, $limit = null)
-    {
-        if (!$db->table_exists('tasks') || !schema_table_has_column($db, 'tasks', 'project_id')) {
-            return array();
-        }
-        // Warm column map before building QB (list_fields resets active query).
-        schema_table_has_column($db, 'tasks', 'assigned_to');
-        schema_table_has_column($db, 'tasks', 'created_by');
-        schema_table_has_column($db, 'tasks', 'estimate_hours');
-        schema_table_has_column($db, 'tasks', 'start_date');
-        schema_table_has_column($db, 'tasks', 'updated_at');
-        schema_table_has_column($db, 'tasks', 'due_date');
-        schema_table_has_column($db, 'tasks', 'description');
-        schema_table_has_column($db, 'projects', 'name');
-        schema_table_has_column($db, 'projects', 'client_id');
-        schema_table_has_column($db, 'users', 'name');
-        schema_table_has_column($db, 'users', 'email');
-        schema_table_has_column($db, 'employees', 'name');
-
-        // Filters that only exist on my_works — skip tasks so Overview stays coherent.
-        if (!empty($filters['tag'])
-            || !empty($filters['work_type'])
-            || !empty($filters['urgent_only'])
-            || !empty($filters['important_only'])
-        ) {
-            return array();
-        }
-
-        $status = isset($filters['status']) ? strtolower(trim((string) $filters['status'])) : '';
-        $task_statuses = my_works_overview_task_status_codes();
-        if ($status !== '' && !in_array($status, $task_statuses, true)) {
-            return array();
-        }
-
-        $user_id = (int) $user_id;
-        $select = array(
-            't.id',
-            't.project_id',
-            't.title',
-            't.status',
-            't.due_date',
-            't.created_at',
-            't.assigned_to',
-        );
-        if (schema_table_has_column($db, 'tasks', 'updated_at')) {
-            $select[] = 't.updated_at';
-        }
-        if (schema_table_has_column($db, 'tasks', 'created_by')) {
-            $select[] = 't.created_by';
-        }
-        if (schema_table_has_column($db, 'tasks', 'estimate_hours')) {
-            $select[] = 't.estimate_hours';
-        }
-        if (schema_table_has_column($db, 'tasks', 'start_date')) {
-            $select[] = 't.start_date';
-        }
-
-        $db->reset_query();
-        $db->from('tasks t');
-
-        if ($db->table_exists('projects') && schema_table_has_column($db, 'projects', 'name')) {
-            $select[] = 'p.name AS project_name';
-            $db->join('projects p', 'p.id = t.project_id', 'left');
-            if (!empty($filters['client_id']) && schema_table_has_column($db, 'projects', 'client_id')) {
-                $db->where('p.client_id', (int) $filters['client_id']);
-            }
-        } elseif (!empty($filters['client_id'])) {
-            return array();
-        }
-
-        if ($db->table_exists('users') && schema_table_has_column($db, 'tasks', 'assigned_to')) {
-            if (schema_table_has_column($db, 'users', 'name')) {
-                $select[] = 'u.name AS assignee_user_name';
-            }
-            if (schema_table_has_column($db, 'users', 'email')) {
-                $select[] = 'u.email AS assignee_email';
-            }
-            $db->join('users u', 'u.id = t.assigned_to', 'left');
-        }
-        if ($db->table_exists('employees') && schema_table_has_column($db, 'tasks', 'assigned_to')) {
-            if (schema_table_has_column($db, 'employees', 'name')) {
-                $select[] = 'e.name AS assignee_name';
-            }
-            $db->join('employees e', 'e.user_id = t.assigned_to', 'left');
-        }
-
-        $db->select(implode(', ', $select), false);
-        $db->where('t.project_id IS NOT NULL', null, false);
-        $db->where('t.project_id >', 0);
-
-        if (!empty($filters['project_id'])) {
-            $db->where('t.project_id', (int) $filters['project_id']);
-        }
-        if (!empty($filters['created_for']) && schema_table_has_column($db, 'tasks', 'assigned_to')) {
-            $CI =& get_instance();
-            $CI->load->helper('multi_assignee');
-            multi_assignees_apply_user_match(
-                $db,
-                't.assigned_to',
-                'task_assignees',
-                'task_id',
-                't.id',
-                (int) $filters['created_for']
-            );
-        }
-        if (!empty($filters['created_by']) && schema_table_has_column($db, 'tasks', 'created_by')) {
-            $db->where('t.created_by', (int) $filters['created_by']);
-        }
-        if ($status !== '') {
-            $db->where('t.status', $status);
-        } else {
-            // Match Overview: open planning work only.
-            $CI =& get_instance();
-            $CI->load->helper('my_works_status');
-            $db->group_start();
-            $db->where('t.status IS NULL', null, false);
-            $db->or_where('t.status', '');
-            foreach ($task_statuses as $st) {
-                if ($st === 'completed') {
-                    continue;
-                }
-                $db->or_where('t.status', $st);
-            }
-            $db->group_end();
-        }
-        if (!empty($filters['overdue_only']) && schema_table_has_column($db, 'tasks', 'due_date')) {
-            $db->where('t.due_date IS NOT NULL', null, false);
-            $db->where('t.due_date <', date('Y-m-d'));
-        }
-        if (!empty($filters['q'])) {
-            $q = (string) $filters['q'];
-            $db->group_start();
-            $db->like('t.title', $q);
-            if (schema_table_has_column($db, 'tasks', 'description')) {
-                $db->or_like('t.description', $q);
-            }
-            $db->group_end();
-        }
-
-        $involvement = isset($filters['involvement']) ? (string) $filters['involvement'] : 'all';
-        if ($involvement === 'assigned' && schema_table_has_column($db, 'tasks', 'assigned_to') && $user_id > 0) {
-            $CI =& get_instance();
-            $CI->load->helper('multi_assignee');
-            multi_assignees_apply_user_match(
-                $db,
-                't.assigned_to',
-                'task_assignees',
-                'task_id',
-                't.id',
-                $user_id
-            );
-        } elseif ($involvement === 'created' && schema_table_has_column($db, 'tasks', 'created_by') && $user_id > 0) {
-            $db->where('t.created_by', $user_id);
-        }
-
-        if (!$can_view_all) {
-            if ($user_id < 1) {
-                return array();
-            }
-            $CI =& get_instance();
-            $CI->load->helper('multi_assignee');
-            $db->group_start();
-            if (schema_table_has_column($db, 'tasks', 'assigned_to')) {
-                multi_assignees_apply_user_match(
-                    $db,
-                    't.assigned_to',
-                    'task_assignees',
-                    'task_id',
-                    't.id',
-                    $user_id
-                );
-            }
-            if (schema_table_has_column($db, 'tasks', 'created_by')) {
-                $db->or_where('t.created_by', $user_id);
-            }
-            $db->group_end();
-        }
-
-        if (schema_table_has_column($db, 'tasks', 'due_date')) {
-            $db->order_by('t.due_date', 'ASC');
-        }
-        if (schema_table_has_column($db, 'tasks', 'updated_at')) {
-            $db->order_by('t.updated_at', 'DESC');
-        } else {
-            $db->order_by('t.created_at', 'DESC');
-        }
-        $db->order_by('t.id', 'DESC');
-        if ($limit !== null) {
-            $db->limit((int) $limit, 0);
-        }
-
-        $rows = $db->get()->result();
-        $out = array();
-        foreach ($rows as $row) {
-            $out[] = my_works_normalize_task_for_overview($row);
-        }
-        return $out;
+        $CI =& get_instance();
+        $CI->load->helper('my_works_status');
+        return my_works_status_codes();
     }
 }

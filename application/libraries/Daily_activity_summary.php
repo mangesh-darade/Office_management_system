@@ -199,13 +199,10 @@ class Daily_activity_summary
     {
         $user_id = (int) $user_id;
         $work_date = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $work_date) ? (string) $work_date : date('Y-m-d');
-        if ($user_id <= 0 || !$this->db->table_exists('my_works')) {
+        if ($user_id <= 0) {
             return array();
         }
-        $this->load->helper(array('my_works_access', 'my_works_query', 'my_works_status', 'my_works_schema', 'schema_columns'));
-        if (function_exists('my_works_schema_ensure')) {
-            my_works_schema_ensure($this->db);
-        }
+        $this->load->helper(array('my_works_access', 'my_works_query', 'my_works_status', 'schema_columns'));
         $can_view_all = false;
         $filters = array(
             'status' => '',
@@ -240,9 +237,8 @@ class Daily_activity_summary
             }
         }
         $out = array();
-        $has_due = schema_table_has_column($this->db, 'my_works', 'due_date');
         foreach ($rows as $row) {
-            $due = ($has_due && !empty($row->due_date)) ? (string) $row->due_date : '';
+            $due = !empty($row->due_date) ? (string) $row->due_date : '';
             $out[] = (object) array(
                 'status' => isset($row->status) ? (string) $row->status : '',
                 'id' => (int) $row->id,
@@ -251,9 +247,7 @@ class Daily_activity_summary
                 'project_name' => !empty($row->project_name) ? (string) $row->project_name : '',
                 'due_date' => $due,
                 'tag' => !empty($row->tag) ? (string) $row->tag : '',
-                'task_id' => (schema_table_has_column($this->db, 'my_works', 'task_id') && !empty($row->task_id))
-                    ? (int) $row->task_id
-                    : 0,
+                'task_id' => 0,
             );
         }
         return $out;
@@ -529,129 +523,6 @@ class Daily_activity_summary
             'title' => $title,
             'task_id' => $suggested_task_id,
         );
-    }
-
-    /**
-     * Today's My Work comments + activity keyed by work_id.
-     *
-     * @param array $work_ids
-     * @param string $work_date
-     * @return array<int, array<int, array<string, string>>>
-     */
-    private function fetch_today_my_work_history(array $work_ids, $work_date)
-    {
-        $out = array();
-        $ids = array();
-        foreach ($work_ids as $id) {
-            $id = (int) $id;
-            if ($id > 0) {
-                $ids[] = $id;
-            }
-        }
-        $ids = array_values(array_unique($ids));
-        if (empty($ids)) {
-            return $out;
-        }
-        list($start, $end) = $this->summary_day_bounds($work_date);
-
-        if ($this->db->table_exists('my_work_comments')) {
-            $this->db->select('c.id, c.work_id, c.comment, c.created_at, u.name AS user_name, u.email AS user_email', false);
-            $this->db->from('my_work_comments c');
-            $this->db->join('users u', 'u.id = c.user_id', 'left');
-            $this->db->where_in('c.work_id', $ids);
-            $this->db->where('c.created_at >=', $start);
-            $this->db->where('c.created_at <=', $end);
-            $this->db->order_by('c.created_at', 'ASC');
-            $this->db->order_by('c.id', 'ASC');
-            $this->db->limit(200);
-            foreach ($this->db->get()->result() as $row) {
-                $wid = (int) $row->work_id;
-                $text = $this->summary_plain_text(isset($row->comment) ? $row->comment : '', 280);
-                if ($text === '') {
-                    continue;
-                }
-                $who = !empty($row->user_name) ? (string) $row->user_name : (!empty($row->user_email) ? (string) $row->user_email : 'User');
-                if (!isset($out[$wid])) {
-                    $out[$wid] = array();
-                }
-                $out[$wid][] = array(
-                    'kind' => 'comment',
-                    'time' => $this->summary_time_label($row->created_at),
-                    'user' => $who,
-                    'text' => $text,
-                    'raw' => (string) (isset($row->comment) ? $row->comment : ''),
-                    'sort' => (string) $row->created_at . '-c' . (int) $row->id,
-                );
-            }
-        }
-
-        if ($this->db->table_exists('my_work_activity')) {
-            $this->db->select('a.id, a.work_id, a.action, a.detail, a.created_at, u.name AS user_name, u.email AS user_email', false);
-            $this->db->from('my_work_activity a');
-            $this->db->join('users u', 'u.id = a.user_id', 'left');
-            $this->db->where_in('a.work_id', $ids);
-            $this->db->where('a.created_at >=', $start);
-            $this->db->where('a.created_at <=', $end);
-            $this->db->order_by('a.created_at', 'ASC');
-            $this->db->order_by('a.id', 'ASC');
-            $this->db->limit(200);
-            foreach ($this->db->get()->result() as $row) {
-                $wid = (int) $row->work_id;
-                $action = trim((string) $row->action);
-                $detail = trim((string) $row->detail);
-                // Skip noisy duplicate "comment" activity rows when real comment is already shown.
-                if ($action === 'comment') {
-                    continue;
-                }
-                if ($action === 'note' && $detail !== '') {
-                    $who_n = !empty($row->user_name) ? (string) $row->user_name : (!empty($row->user_email) ? (string) $row->user_email : 'User');
-                    if (!isset($out[$wid])) {
-                        $out[$wid] = array();
-                    }
-                    $out[$wid][] = array(
-                        'kind' => 'comment',
-                        'time' => $this->summary_time_label($row->created_at),
-                        'user' => $who_n,
-                        'text' => $this->summary_plain_text($detail, 280),
-                        'raw' => $detail,
-                        'sort' => (string) $row->created_at . '-n' . (int) $row->id,
-                    );
-                    continue;
-                }
-                $text = $action !== '' ? $action : 'update';
-                if ($detail !== '') {
-                    $text .= ': ' . $this->summary_plain_text($detail, 180);
-                }
-                $who = !empty($row->user_name) ? (string) $row->user_name : (!empty($row->user_email) ? (string) $row->user_email : 'User');
-                if (!isset($out[$wid])) {
-                    $out[$wid] = array();
-                }
-                $is_status = (stripos($action, 'status') !== false);
-                $out[$wid][] = array(
-                    'kind' => 'history',
-                    'time' => $this->summary_time_label($row->created_at),
-                    'user' => $who,
-                    'text' => $text,
-                    'sort' => (string) $row->created_at . '-a' . (int) $row->id,
-                    'is_status' => $is_status,
-                );
-            }
-        }
-
-        foreach ($out as $wid => $entries) {
-            usort($entries, function ($a, $b) {
-                $sa = isset($a['sort']) ? (string) $a['sort'] : '';
-                $sb = isset($b['sort']) ? (string) $b['sort'] : '';
-                return strcmp($sa, $sb);
-            });
-            foreach ($entries as &$entry) {
-                unset($entry['sort']);
-            }
-            unset($entry);
-            $out[$wid] = $entries;
-        }
-
-        return $out;
     }
 
     /**
@@ -972,12 +843,18 @@ class Daily_activity_summary
         foreach ($tasks as $task) {
             $task_ids[] = (int) $task->id;
         }
+        $mw_list = array();
         $mw_ids = array();
         foreach ($my_works as $mw) {
+            if (in_array((int) $mw->id, $task_ids, true)) {
+                continue;
+            }
+            $mw_list[] = $mw;
             $mw_ids[] = (int) $mw->id;
         }
+        $my_works = $mw_list;
         $task_history_map = $this->fetch_today_task_comments($task_ids, $work_date);
-        $mw_history_map = $this->fetch_today_my_work_history($mw_ids, $work_date);
+        $mw_history_map = $this->fetch_today_task_comments($mw_ids, $work_date);
 
         $date_label = date('j M Y', strtotime($work_date));
         $task_items = array();

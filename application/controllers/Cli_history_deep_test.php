@@ -68,7 +68,7 @@ class Cli_history_deep_test extends CI_Controller
         $this->assert_true($this->db->table_exists('client_activity'), 'table client_activity');
         $this->assert_true($this->db->table_exists('project_activity'), 'table project_activity');
         $this->assert_true($this->db->table_exists('project_release_activity'), 'table project_release_activity');
-        $this->assert_true($this->db->table_exists('my_work_activity'), 'table my_work_activity');
+        $this->assert_true($this->db->table_exists('task_activity'), 'table task_activity');
         echo "  schema OK\n";
     }
 
@@ -277,7 +277,7 @@ class Cli_history_deep_test extends CI_Controller
             'details' => 'deep test',
             'created_by' => $uid,
             'created_for' => $uid,
-            'status' => 'new',
+            'status' => 'pending',
         ));
         $this->assert_true($id > 0, 'my_works insert id=' . $id);
         if ($id < 1) {
@@ -286,37 +286,25 @@ class Cli_history_deep_test extends CI_Controller
         $this->work_ids[] = $id;
 
         $this->my_works->log_activity($id, $uid, 'created', 'Work item created');
-        $this->my_works->add_comment($id, $uid, 'Legacy comment body');
-        $this->my_works->log_activity($id, $uid, 'comment', 'Added a comment');
         $note = 'Work note ' . date('H:i:s');
         $this->my_works->log_activity($id, $uid, 'note', $note);
-        $this->my_works->log_activity($id, $uid, 'status', 'new → in_progress');
+        $this->my_works->log_activity($id, $uid, 'status', 'pending → in_progress');
 
         $history = $this->my_works->list_history($id);
         $this->assert_true(count($history) >= 3, 'my_works list_history count>=3 got=' . count($history));
         $this->assert_history_shape($history, 'my_works');
 
         $found_note = false;
-        $found_legacy = false;
-        $found_generic_comment = false;
         $found_status = false;
         foreach ($history as $h) {
-            if ((string) $h->action === 'note' && (string) $h->detail === $note) {
+            if ((string) $h->action === 'commented' && (string) $h->detail === $note) {
                 $found_note = true;
             }
-            if ((string) $h->action === 'note' && (string) $h->detail === 'Legacy comment body') {
-                $found_legacy = true;
-            }
-            if ((string) $h->action === 'comment') {
-                $found_generic_comment = true;
-            }
-            if ((string) $h->action === 'status' && strpos((string) $h->detail, '→') !== false) {
+            if ((string) $h->action === 'status_changed' && strpos((string) $h->detail, '→') !== false) {
                 $found_status = true;
             }
         }
         $this->assert_true($found_note, 'my_works history contains note');
-        $this->assert_true($found_legacy, 'my_works history merges legacy comment as note');
-        $this->assert_true(!$found_generic_comment, 'my_works skips duplicate action=comment rows');
         $this->assert_true($found_status, 'my_works history contains status change');
         echo "  my_works history rows=" . count($history) . "\n";
     }

@@ -178,44 +178,28 @@ if (!function_exists('calculate_dashboard_stats')) {
         // My Works — personal scope (created by or assigned to user) unless org-wide view
         $stats['my_works_open'] = 0;
         $stats['my_works_urgent'] = 0;
-        if (dashboard_has_module_access('my_works') && $CI->db->table_exists('my_works')) {
+        if (dashboard_has_module_access('my_works') && schema_table_has_column($CI->db, 'tasks', 'is_urgent')) {
+            $CI->load->helper(array('schema_columns', 'my_works_access', 'my_works_status'));
             $can_view_all_mw = function_exists('my_works_sees_all_org_data') && my_works_sees_all_org_data();
             if (!function_exists('my_works_sees_all_org_data') && function_exists('data_scope_sees_all_org_data')) {
                 $can_view_all_mw = data_scope_sees_all_org_data();
             }
-            $CI->db->from('my_works w');
-            if (!$can_view_all_mw && $user_id > 0) {
-                $CI->db->group_start();
-                $CI->db->where('w.created_by', (int) $user_id);
-                $CI->db->or_where('w.created_for', (int) $user_id);
-                if ($CI->db->table_exists('my_works_assignees')) {
-                    $CI->db->or_where(
-                        'EXISTS (SELECT 1 FROM `my_works_assignees` _mwa WHERE _mwa.`work_id` = w.id AND _mwa.`user_id` = ' . (int) $user_id . ')',
-                        null,
-                        false
-                    );
-                }
-                $CI->db->group_end();
+            // Load the finished status list before building the query.
+            my_works_finished_status_codes();
+
+            $CI->db->from('tasks w');
+            if ($user_id > 0) {
+                my_works_apply_list_scope($CI->db, $can_view_all_mw, (int) $user_id);
             }
-            $CI->db->where('w.status !=', 'closed');
+            my_works_apply_open_status_filter($CI->db, 'w.status');
             $stats['my_works_open'] = (int) $CI->db->count_all_results();
 
-            $CI->db->from('my_works w');
-            if (!$can_view_all_mw && $user_id > 0) {
-                $CI->db->group_start();
-                $CI->db->where('w.created_by', (int) $user_id);
-                $CI->db->or_where('w.created_for', (int) $user_id);
-                if ($CI->db->table_exists('my_works_assignees')) {
-                    $CI->db->or_where(
-                        'EXISTS (SELECT 1 FROM `my_works_assignees` _mwa WHERE _mwa.`work_id` = w.id AND _mwa.`user_id` = ' . (int) $user_id . ')',
-                        null,
-                        false
-                    );
-                }
-                $CI->db->group_end();
+            $CI->db->from('tasks w');
+            if ($user_id > 0) {
+                my_works_apply_list_scope($CI->db, $can_view_all_mw, (int) $user_id);
             }
             $CI->db->where('w.is_urgent', 1);
-            $CI->db->where('w.status !=', 'closed');
+            my_works_apply_open_status_filter($CI->db, 'w.status');
             $stats['my_works_urgent'] = (int) $CI->db->count_all_results();
         }
 

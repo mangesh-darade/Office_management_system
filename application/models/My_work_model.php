@@ -1,31 +1,93 @@
 <?php
 defined('BASEPATH') OR exit('No direct script access allowed');
 
+/**
+ * Second Brain items. They are rows of the tasks table (with task_assignees, task_activity,
+ * task_comments and task_attachments); the screens still use the old field names below.
+ */
 class My_work_model extends CI_Model
 {
-    private $table = 'my_works';
+    private $table = 'tasks';
 
     public function __construct()
     {
         parent::__construct();
         $this->load->database();
+        $this->load->model('Task_model');
+    }
+
+    /**
+     * Columns for a Second Brain row: tasks.* plus the old names the screens read.
+     *
+     * @param string $alias
+     * @return string
+     */
+    public function select_fields($alias = 'w')
+    {
+        return $alias . '.*, ' . $alias . '.description AS details, ' . $alias . '.assigned_to AS created_for, '
+            . $alias . '.reference_url AS url, ' . $alias . '.completed_at AS closed_at';
+    }
+
+    /**
+     * Turn a Second Brain payload into tasks columns.
+     *
+     * @param array $data
+     * @return array
+     */
+    private function _task_columns(array $data)
+    {
+        $names = array(
+            'details'     => 'description',
+            'created_for' => 'assigned_to',
+            'url'         => 'reference_url',
+            'closed_at'   => 'completed_at',
+        );
+        foreach ($names as $old => $new) {
+            if (array_key_exists($old, $data)) {
+                $data[$new] = $data[$old];
+                unset($data[$old]);
+            }
+        }
+        // Files are kept in task_attachments only.
+        unset($data['attachment_original'], $data['attachment_stored'], $data['task_id']);
+        if (array_key_exists('project_id', $data) && empty($data['project_id'])) {
+            $data['project_id'] = 0;
+        }
+        if (isset($data['is_urgent']) && isset($data['is_important'])) {
+            if ((int) $data['is_urgent'] === 1) {
+                $data['priority'] = 'urgent';
+            } elseif ((int) $data['is_important'] === 1) {
+                $data['priority'] = 'high';
+            } else {
+                $data['priority'] = 'medium';
+            }
+        }
+        return $data;
     }
 
     public function find($id)
     {
-        return $this->db->get_where($this->table, array('id' => (int) $id))->row();
+        return $this->db->select($this->select_fields(), false)
+            ->from($this->table . ' w')
+            ->where('w.id', (int) $id)
+            ->get()
+            ->row();
     }
 
     public function insert(array $data)
     {
         $now = date('Y-m-d H:i:s');
+        $data = $this->_task_columns($data);
         $data['created_at'] = $now;
         $data['updated_at'] = $now;
+        if (!isset($data['project_id'])) {
+            $data['project_id'] = 0;
+        }
         if (!empty($data['status'])) {
             $CI =& get_instance();
             $CI->load->helper('my_works_status');
             if (my_works_status_is_closed($data['status'])) {
-                $data['closed_at'] = $now;
+                $data['completed_at'] = $now;
             }
         }
         $this->db->insert($this->table, $data);
@@ -34,14 +96,23 @@ class My_work_model extends CI_Model
 
     public function update($id, array $data)
     {
+        $data = $this->_task_columns($data);
         $data['updated_at'] = date('Y-m-d H:i:s');
+        $old = $this->db->select('is_urgent, is_important, completed_at')
+            ->where('id', (int) $id)->get($this->table)->row();
+        // Keep the priority set on the task screen unless urgent / important changed here.
+        if ($old && isset($data['is_urgent'], $data['is_important'])
+            && (int) $data['is_urgent'] === (int) $old->is_urgent
+            && (int) $data['is_important'] === (int) $old->is_important) {
+            unset($data['priority']);
+        }
         if (isset($data['status'])) {
             $CI =& get_instance();
             $CI->load->helper('my_works_status');
-            if (my_works_status_is_closed($data['status'])) {
-                $data['closed_at'] = date('Y-m-d H:i:s');
-            } else {
-                $data['closed_at'] = null;
+            if (!my_works_status_is_closed($data['status'])) {
+                $data['completed_at'] = null;
+            } elseif (!$old || empty($old->completed_at)) {
+                $data['completed_at'] = date('Y-m-d H:i:s');
             }
         }
         $this->db->where('id', (int) $id)->update($this->table, $data);
@@ -51,29 +122,35 @@ class My_work_model extends CI_Model
     public function delete($id)
     {
         $id = (int) $id;
-        if ($this->db->table_exists('my_work_attachments')) {
-            $this->db->where('work_id', $id)->delete('my_work_attachments');
-        }
-        if ($this->db->table_exists('my_work_comments')) {
-            $this->db->where('work_id', $id)->delete('my_work_comments');
-        }
-        if ($this->db->table_exists('my_work_activity')) {
-            $this->db->where('work_id', $id)->delete('my_work_activity');
-        }
+        $this->db->where('task_id', $id)->delete('task_attachments');
+        $this->db->where('task_id', $id)->delete('task_comments');
+        $this->db->where('task_id', $id)->delete('task_activity');
+        $this->db->where('task_id', $id)->delete('task_assignees');
         $this->db->where('id', $id)->delete($this->table);
         return $this->db->affected_rows() > 0;
+    }
+
+    /**
+     * Attachment rows with the names the screens read: stored_name is the path under the site root.
+     *
+     * @return string
+     */
+    private function _attachment_fields()
+    {
+        return 'a.id, a.task_id AS work_id, a.file_name AS original_name, a.file_path AS stored_name, '
+            . 'a.size_bytes AS file_size, a.created_at';
     }
 
     public function list_attachments($work_id)
     {
         $work_id = (int) $work_id;
-        if ($work_id < 1 || !$this->db->table_exists('my_work_attachments')) {
+        if ($work_id < 1) {
             return array();
         }
-        return $this->db->from('my_work_attachments')
-            ->where('work_id', $work_id)
-            ->order_by('sort_order', 'ASC')
-            ->order_by('id', 'ASC')
+        return $this->db->select($this->_attachment_fields(), false)
+            ->from('task_attachments a')
+            ->where('a.task_id', $work_id)
+            ->order_by('a.id', 'ASC')
             ->get()
             ->result();
     }
@@ -82,41 +159,33 @@ class My_work_model extends CI_Model
     {
         $work_id = (int) $work_id;
         $attachment_id = (int) $attachment_id;
-        if ($work_id < 1 || $attachment_id < 1 || !$this->db->table_exists('my_work_attachments')) {
+        if ($work_id < 1 || $attachment_id < 1) {
             return null;
         }
-        return $this->db->get_where('my_work_attachments', array(
-            'id'      => $attachment_id,
-            'work_id' => $work_id,
-        ))->row();
-    }
-
-    public function max_attachment_sort($work_id)
-    {
-        $work_id = (int) $work_id;
-        if ($work_id < 1 || !$this->db->table_exists('my_work_attachments')) {
-            return 0;
-        }
-        $row = $this->db->select_max('sort_order', 'max_sort')
-            ->from('my_work_attachments')
-            ->where('work_id', $work_id)
+        return $this->db->select($this->_attachment_fields(), false)
+            ->from('task_attachments a')
+            ->where('a.id', $attachment_id)
+            ->where('a.task_id', $work_id)
             ->get()
             ->row();
-        return ($row && isset($row->max_sort)) ? (int) $row->max_sort : 0;
     }
 
-    public function insert_attachment($work_id, $original_name, $stored_name, $file_size = 0, $sort_order = 0)
+    /**
+     * @param int    $work_id
+     * @param string $original_name
+     * @param string $file_path Path under the site root, e.g. uploads/my_works/abc.png
+     * @param int    $file_size
+     * @return int
+     */
+    public function insert_attachment($work_id, $original_name, $file_path, $file_size = 0)
     {
-        if (!$this->db->table_exists('my_work_attachments')) {
-            return 0;
-        }
-        $this->db->insert('my_work_attachments', array(
-            'work_id'       => (int) $work_id,
-            'original_name' => (string) $original_name,
-            'stored_name'   => (string) $stored_name,
-            'file_size'     => (int) $file_size,
-            'sort_order'    => (int) $sort_order,
-            'created_at'    => date('Y-m-d H:i:s'),
+        $this->db->insert('task_attachments', array(
+            'task_id'     => (int) $work_id,
+            'file_name'   => (string) $original_name,
+            'file_path'   => (string) $file_path,
+            'size_bytes'  => (int) $file_size,
+            'uploaded_by' => (int) $this->session->userdata('user_id'),
+            'created_at'  => date('Y-m-d H:i:s'),
         ));
         return (int) $this->db->insert_id();
     }
@@ -125,71 +194,39 @@ class My_work_model extends CI_Model
     {
         $work_id = (int) $work_id;
         $attachment_id = (int) $attachment_id;
-        if ($work_id < 1 || $attachment_id < 1 || !$this->db->table_exists('my_work_attachments')) {
+        if ($work_id < 1 || $attachment_id < 1) {
             return false;
         }
-        $this->db->where('id', $attachment_id)->where('work_id', $work_id)->delete('my_work_attachments');
+        $this->db->where('id', $attachment_id)->where('task_id', $work_id)->delete('task_attachments');
         return $this->db->affected_rows() > 0;
     }
 
+    /**
+     * Second Brain history line, saved in task_activity.
+     *
+     * @return int task_activity id
+     */
     public function log_activity($work_id, $user_id, $action, $detail = '')
     {
-        if (!$this->db->table_exists('my_work_activity')) {
-            return 0;
+        $action = (string) $action;
+        $detail = (string) $detail;
+        $labels = array('status' => 'Status', 'lane' => 'Lane', 'due_date' => 'Due date', 'priority' => 'Priority');
+        if (isset($labels[$action]) && $detail !== '' && strpos($detail, ':') === false) {
+            $detail = $labels[$action] . ': ' . $detail;
         }
-        $this->db->insert('my_work_activity', array(
-            'work_id' => (int) $work_id,
-            'user_id' => (int) $user_id,
-            'action' => substr((string) $action, 0, 50),
-            'detail' => (string) $detail,
-            'created_at' => date('Y-m-d H:i:s'),
-        ));
-        return (int) $this->db->insert_id();
-    }
-
-    public function list_activity($work_id, $limit = 50)
-    {
-        if (!$this->db->table_exists('my_work_activity')) {
-            return array();
+        $task_action = 'updated';
+        if ($action === 'created') {
+            $task_action = 'created';
+        } elseif ($action === 'status' || $action === 'status_changed') {
+            $task_action = 'status_changed';
+        } elseif ($action === 'reassigned' || $action === 'assigned') {
+            $task_action = 'assigned';
+        } elseif ($action === 'note' || $action === 'comment') {
+            $task_action = 'commented';
+        } elseif ($action === 'attachment') {
+            $task_action = 'attachment_added';
         }
-        $this->db->select('a.*, u.name AS user_name, u.email AS user_email', false);
-        $this->db->from('my_work_activity a');
-        $this->db->join('users u', 'u.id = a.user_id', 'left');
-        $this->db->where('a.work_id', (int) $work_id);
-        $this->db->order_by('a.id', 'DESC');
-        $this->db->limit((int) $limit);
-        return $this->db->get()->result();
-    }
-
-    public function add_comment($work_id, $user_id, $comment)
-    {
-        if (!$this->db->table_exists('my_work_comments')) {
-            return 0;
-        }
-        $comment = trim((string) $comment);
-        if ($comment === '') {
-            return 0;
-        }
-        $this->db->insert('my_work_comments', array(
-            'work_id' => (int) $work_id,
-            'user_id' => (int) $user_id,
-            'comment' => $comment,
-            'created_at' => date('Y-m-d H:i:s'),
-        ));
-        return (int) $this->db->insert_id();
-    }
-
-    public function list_comments($work_id)
-    {
-        if (!$this->db->table_exists('my_work_comments')) {
-            return array();
-        }
-        $this->db->select('c.*, u.name AS user_name, u.email AS user_email', false);
-        $this->db->from('my_work_comments c');
-        $this->db->join('users u', 'u.id = c.user_id', 'left');
-        $this->db->where('c.work_id', (int) $work_id);
-        $this->db->order_by('c.id', 'ASC');
-        return $this->db->get()->result();
+        return $this->Task_model->log_activity($work_id, $user_id, $task_action, null, array('detail' => $detail));
     }
 
     public function distinct_tags_scoped($scope_callback = null, $limit = 50)
@@ -219,58 +256,6 @@ class My_work_model extends CI_Model
 
     public function list_history($work_id)
     {
-        $work_id = (int) $work_id;
-        $rows = array();
-
-        foreach ($this->list_activity($work_id, 200) as $a) {
-            $action = isset($a->action) ? (string) $a->action : 'updated';
-            if ($action === 'comment') {
-                continue;
-            }
-            $name = '';
-            if (!empty($a->user_name)) {
-                $name = (string) $a->user_name;
-            } elseif (!empty($a->user_email)) {
-                $name = (string) $a->user_email;
-            }
-            $rows[] = (object) array(
-                'id' => (int) $a->id,
-                'source' => 'activity',
-                'action' => $action,
-                'detail' => isset($a->detail) ? (string) $a->detail : '',
-                'user_name' => $name,
-                'user_id' => isset($a->user_id) ? (int) $a->user_id : 0,
-                'created_at' => (string) $a->created_at,
-                'sort_ts' => strtotime((string) $a->created_at) ?: 0,
-            );
-        }
-
-        foreach ($this->list_comments($work_id) as $c) {
-            $name = '';
-            if (!empty($c->user_name)) {
-                $name = (string) $c->user_name;
-            } elseif (!empty($c->user_email)) {
-                $name = (string) $c->user_email;
-            }
-            $rows[] = (object) array(
-                'id' => (int) $c->id,
-                'source' => 'comment',
-                'action' => 'note',
-                'detail' => isset($c->comment) ? (string) $c->comment : '',
-                'user_name' => $name,
-                'user_id' => isset($c->user_id) ? (int) $c->user_id : 0,
-                'created_at' => (string) $c->created_at,
-                'sort_ts' => strtotime((string) $c->created_at) ?: 0,
-            );
-        }
-
-        usort($rows, function ($a, $b) {
-            if ($a->sort_ts === $b->sort_ts) {
-                return $b->id - $a->id;
-            }
-            return ($a->sort_ts < $b->sort_ts) ? 1 : -1;
-        });
-
-        return $rows;
+        return $this->Task_model->list_history((int) $work_id);
     }
 }

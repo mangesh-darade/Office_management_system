@@ -752,7 +752,10 @@ class Mcp_master extends CI_Controller
         if (!empty($cfg['soft'])) {
             $data[$cfg['soft']['col']] = $cfg['soft']['live'];
         }
-        if ($master === 'tasks' && isset($data['status']) && $data['status'] === 'completed') {
+        if ($master === 'my_works' && empty($data['project_id'])) {
+            $data['project_id'] = 0;
+        }
+        if (($master === 'tasks' || $master === 'my_works') && isset($data['status']) && $data['status'] === 'completed') {
             $data['completed_at'] = $now;
         }
         $this->db->trans_start();
@@ -765,7 +768,7 @@ class Mcp_master extends CI_Controller
         if (!$this->db->trans_status()) {
             throw new Exception('Insert failed');
         }
-        if ($master === 'tasks') {
+        if ($master === 'tasks' || $master === 'my_works') {
             $this->load->model('Task_model');
             $this->Task_model->log_activity($id, $actor, 'created');
         }
@@ -795,14 +798,17 @@ class Mcp_master extends CI_Controller
         $this->check_unique($cfg, $check, $id);
         $this->check_refs($data);
         $this->check_status_code($cfg, $data);
-        if ($master === 'tasks' && array_key_exists('status', $data)) {
+        if ($master === 'my_works' && array_key_exists('project_id', $data) && empty($data['project_id'])) {
+            $data['project_id'] = 0;
+        }
+        if (($master === 'tasks' || $master === 'my_works') && array_key_exists('status', $data)) {
             $data['completed_at'] = ($data['status'] === 'completed') ? date('Y-m-d H:i:s') : null;
         }
         if ($this->db->field_exists('updated_at', $cfg['table'])) {
             $data['updated_at'] = date('Y-m-d H:i:s');
         }
         $this->db->where('id', $id)->update($cfg['table'], $data);
-        if ($master === 'tasks') {
+        if ($master === 'tasks' || $master === 'my_works') {
             $this->log_task_change($id, $row, $data);
         }
         $this->act($master, 'updated', $id, 'Updated via MCP: ' . implode(', ', array_keys($data)), $row, $data);

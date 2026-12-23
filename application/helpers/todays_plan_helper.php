@@ -19,7 +19,6 @@ if (!function_exists('todays_plan_link_types')) {
             'task'        => 'Task',
             'project'     => 'Project',
             'requirement' => 'Requirement',
-            'my_work'     => 'My Work',
         );
     }
 }
@@ -64,8 +63,6 @@ if (!function_exists('todays_plan_link_label')) {
             }
         } elseif ($link_type === 'requirement' && $db->table_exists('requirements')) {
             $table = 'requirements';
-        } elseif ($link_type === 'my_work' && $db->table_exists('my_works')) {
-            $table = 'my_works';
         }
 
         if ($table === '' || !schema_table_has_column($db, $table, $title_col)) {
@@ -96,9 +93,6 @@ if (!function_exists('todays_plan_link_url')) {
         }
         if ($link_type === 'requirement') {
             return site_url('requirements/view/' . $link_id);
-        }
-        if ($link_type === 'my_work') {
-            return site_url('my-works/' . $link_id);
         }
         return '';
     }
