@@ -26,6 +26,8 @@ body { background-color: #f5f7fb; }
 /* Dashboard cards */
 .card .btn { border-radius: .5rem; }
 .card:hover { transform: translateY(-2px); transition: transform .15s ease; }
+/* A lifted card traps its popup and makes it open/close flicker */
+.card:has(.modal):hover { transform: none; }
 
 /* Tables */
 .table thead th { color: #6c757d; font-weight: 600; border-bottom-width: 1px; }

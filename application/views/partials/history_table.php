@@ -6,6 +6,9 @@
  * @var array $history_rows  list of array('date' => string, 'who' => string, 'parts' => string[], 'text' => string)
  */
 $history_rows = isset($history_rows) && is_array($history_rows) ? $history_rows : array();
+// Screens that keep files per history note pass a 'files' key in each row.
+$has_files_col = !empty($history_rows) && isset($history_rows[0]['files']);
+$has_spent_col = !empty($history_rows) && isset($history_rows[0]['spent']);
 ?>
 <div class="oms-history-host">
 <?php if (empty($history_rows)): ?>
@@ -17,6 +20,8 @@ $history_rows = isset($history_rows) && is_array($history_rows) ? $history_rows 
       <tr>
         <th class="text-start oms-history-col-date">Date</th>
         <th>Comments</th>
+        <?php if ($has_files_col): ?><th>Attachment</th><?php endif; ?>
+        <?php if ($has_spent_col): ?><th class="text-end">Spent.hr</th><?php endif; ?>
         <th class="oms-history-col-by">Added By</th>
       </tr>
     </thead>
@@ -39,10 +44,33 @@ $history_rows = isset($history_rows) && is_array($history_rows) ? $history_rows 
             <?php endif; ?>
           </div>
         </td>
+        <?php if ($has_files_col): ?>
+        <td class="small">
+          <?php if (empty($hr['files'])): ?>
+            <span class="text-muted">—</span>
+          <?php else: ?>
+            <?php foreach ($hr['files'] as $file): ?>
+              <a class="d-block text-break" href="<?php echo esc_view($file['url']); ?>"><i class="bi bi-paperclip me-1"></i><?php echo esc_view($file['name']); ?></a>
+            <?php endforeach; ?>
+          <?php endif; ?>
+        </td>
+        <?php endif; ?>
+        <?php if ($has_spent_col): ?><td class="small text-end text-nowrap"><?php echo $hr['spent'] !== '' ? esc_view($hr['spent']) : '—'; ?></td><?php endif; ?>
         <td class="small fw-semibold"><?php echo esc_view($hr['who']); ?></td>
       </tr>
       <?php endforeach; ?>
     </tbody>
+    <?php if ($has_spent_col): ?>
+    <tfoot class="table-light">
+      <tr>
+        <th class="text-start">Total</th>
+        <th></th>
+        <?php if ($has_files_col): ?><th></th><?php endif; ?>
+        <th class="text-end"><?php echo round(array_sum(array_map('floatval', array_column($history_rows, 'spent'))), 2); ?></th>
+        <th></th>
+      </tr>
+    </tfoot>
+    <?php endif; ?>
   </table>
 </div>
 <?php endif; ?>
@@ -78,24 +106,27 @@ $history_rows = isset($history_rows) && is_array($history_rows) ? $history_rows 
 </div>
 <script>
 (function () {
-  function notifyParent(open) {
-    if (window.parent && window.parent !== window) {
-      try {
-        var pm = window.parent.document.getElementById('mwScreenPopup');
-        if (pm) { pm.classList.toggle('mw-child-modal-open', open); }
-      } catch (e) {}
-      window.parent.postMessage({ type: 'mwChildModal', open: open }, '*');
+  // Stop files the server would drop, before the note is sent. Capture phase runs before the AJAX submit.
+  document.addEventListener('submit', function (e) {
+    var input = e.target.querySelector ? e.target.querySelector('input[name="attachments[]"]') : null;
+    // Forms without "accept" (Second Brain) allow more types; the server checks those.
+    if (!input || !input.files || !input.files.length || !input.getAttribute('accept')) { return; }
+    var allowed = (input.getAttribute('accept') || '').split(',');
+    var bad = input.files.length > 5;
+    for (var i = 0; i < input.files.length; i++) {
+      var ext = '.' + input.files[i].name.split('.').pop().toLowerCase();
+      if (input.files[i].size > 5 * 1024 * 1024 || allowed.indexOf(ext) === -1) { bad = true; }
     }
-  }
+    if (bad) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      window.alert('Attach up to 5 files of 5 MB each (images, PDF, Word, Excel, text or zip).');
+    }
+  }, true);
 
   function bindHistory() {
     var hm = document.getElementById('omsHistoryModal');
     if (!hm) { return; }
-    if (!hm.__bound) {
-      hm.__bound = true;
-      hm.addEventListener('show.bs.modal', function () { notifyParent(true); });
-      hm.addEventListener('hidden.bs.modal', function () { notifyParent(false); });
-    }
     document.querySelectorAll('.oms-history-row').forEach(function (r) {
       if (r.__bound) { return; }
       r.__bound = true;
@@ -107,7 +138,7 @@ $history_rows = isset($history_rows) && is_array($history_rows) ? $history_rows 
       r.addEventListener('click', function (e) {
         if (e.target.closest('a,button')) { return; }
         document.getElementById('omsHmDate').textContent = r.cells[0].textContent.trim();
-        document.getElementById('omsHmUser').textContent = r.cells[2].textContent.trim();
+        document.getElementById('omsHmUser').textContent = r.cells[r.cells.length - 1].textContent.trim();
         document.getElementById('omsHmBody').innerHTML = full.innerHTML;
         bootstrap.Modal.getOrCreateInstance(hm).show();
       });
@@ -123,7 +154,10 @@ $history_rows = isset($history_rows) && is_array($history_rows) ? $history_rows 
     if (!pane || !pane.querySelector('.oms-history-host') || !form.querySelector('textarea[name="note"]')) { return; }
     e.preventDefault();
     var ta = form.querySelector('textarea[name="note"]');
-    if (!ta.value.trim()) { ta.focus(); return; }
+    var spent = form.querySelector('[name="spent_hours"]');
+    var files = form.querySelector('input[type="file"]');
+    var hasFiles = files && files.files && files.files.length;
+    if (!ta.value.trim() && !(spent && spent.value) && !hasFiles) { ta.focus(); return; }
     var btn = form.querySelector('button[type="submit"]');
     if (btn) { btn.disabled = true; }
     fetch(form.action, { method: 'POST', body: new FormData(form), credentials: 'same-origin' })
