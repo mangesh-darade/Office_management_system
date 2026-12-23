@@ -2,7 +2,9 @@
 $embed = !empty($embed);
 $pulse = isset($pulse) && is_array($pulse) ? $pulse : array();
 $pulse_date = isset($pulse_date) ? (string) $pulse_date : date('Y-m-d');
-$date_label = date('D, M j, Y', strtotime($pulse_date));
+$week_start = isset($pulse['week_start']) ? $pulse['week_start'] : $pulse_date;
+$week_end = isset($pulse['week_end']) ? $pulse['week_end'] : $pulse_date;
+$date_label = date('D, M j', strtotime($week_start)) . ' – ' . date('D, M j, Y', strtotime($week_end));
 
 if (!$embed) {
     $this->load->view('partials/header', array(
@@ -49,7 +51,11 @@ $pulse_count_badge = function ($total) {
     <div class="tab-pane fade show active" id="pulse-summary" role="tabpanel" aria-labelledby="pulse-summary-tab">
 <div class="pulse-updates-wrapper" style="display:flex; flex-direction:column; gap:16px;">
 
-    <?php $att = $section('attendance'); if (is_array($att)): ?>
+    <?php
+      // "Attendance today" card is hidden for now; set true to show it again.
+      $show_attendance = false;
+      $att = $section('attendance'); if ($show_attendance && is_array($att)):
+    ?>
     <?php
       $pulse_att_times = function ($row) {
           $in = isset($row['check_in']) ? trim((string) $row['check_in']) : '';
@@ -194,14 +200,14 @@ $pulse_count_badge = function ($total) {
         </div>
         <div>
             <h3 class="premium-card-title">Clients added</h3>
-            <p class="premium-card-subtitle">Snapshot of today's records</p>
+            <p class="premium-card-subtitle">Added this week</p>
         </div>
         <div class="premium-card-menu">
             <?php $pulse_count_badge($clients['total']); ?>
         </div>
       </div>
       <?php if (empty($clients['items'])): ?>
-      <p class="mw-pulse-empty">No clients added today.</p>
+      <p class="mw-pulse-empty">No clients added this week.</p>
       <?php else: ?>
       <ul class="mw-pulse-chips">
         <?php foreach ($clients['items'] as $c): ?>
@@ -226,14 +232,14 @@ $pulse_count_badge = function ($total) {
         </div>
         <div>
             <h3 class="premium-card-title">Requirements added</h3>
-            <p class="premium-card-subtitle">Snapshot of today's records</p>
+            <p class="premium-card-subtitle">Added this week</p>
         </div>
         <div class="premium-card-menu">
             <?php $pulse_count_badge($reqs['total']); ?>
         </div>
       </div>
       <?php if (empty($reqs['items'])): ?>
-      <p class="mw-pulse-empty">No requirements added today.</p>
+      <p class="mw-pulse-empty">No requirements added this week.</p>
       <?php else: ?>
       <ul class="mw-pulse-list mw-pulse-list--compact">
         <?php foreach ($reqs['items'] as $row): ?>
@@ -255,14 +261,14 @@ $pulse_count_badge = function ($total) {
         </div>
         <div>
             <h3 class="premium-card-title">Defects added</h3>
-            <p class="premium-card-subtitle">Snapshot of today's records</p>
+            <p class="premium-card-subtitle">Added this week</p>
         </div>
         <div class="premium-card-menu">
             <?php $pulse_count_badge($defs['total']); ?>
         </div>
       </div>
       <?php if (empty($defs['items'])): ?>
-      <p class="mw-pulse-empty">No defects added today.</p>
+      <p class="mw-pulse-empty">No defects added this week.</p>
       <?php else: ?>
       <ul class="mw-pulse-list mw-pulse-list--compact">
         <?php foreach ($defs['items'] as $row): ?>
@@ -392,6 +398,15 @@ $pulse_count_badge = function ($total) {
     flex-grow: 1;
     overflow-x: auto;
 }
+/* Left column cards scroll so that Client and Project history are both on screen */
+.pulse-history-half .premium-table-wrap {
+    max-height: 340px;
+    overflow-y: auto;
+}
+.pulse-history-half .premium-table thead th {
+    position: sticky;
+    top: 0;
+}
 .premium-table {
     width: 100%;
     border-collapse: separate;
@@ -468,252 +483,31 @@ $pulse_count_badge = function ($total) {
 }
 </style>
       <div class="pulse-updates-wrapper">
-      <div class="mw-pulse-grid mw-pulse-cols mw-pulse-cols--2">
-    <?php $client_history_var = $section('client_history'); if (!is_array($client_history_var)) { $client_history_var = array('items' => array(), 'total' => 0, 'more' => 0); } ?>
-    <div class="premium-card">
-      <div class="premium-card-header">
-        <div class="premium-icon-box bg-light-blue">
-            <i class="bi bi-building"></i>
+        <div class="row g-3">
+          <div class="col-lg-6 d-flex flex-column gap-3">
+            <div>
+              <?php $this->load->view('my_works/_pulse_history_card', array(
+                  'page_size' => 10,
+                  'title' => 'Client History', 'subtitle' => 'Client updates this week', 'icon' => 'bi-building', 'color' => 'bg-light-blue',
+                  'block' => $section('client_history'), 'first_column' => 'client', 'link_url' => site_url('clients'),
+              )); ?>
+            </div>
+            <div class="pulse-history-half">
+              <?php $this->load->view('my_works/_pulse_history_card', array(
+                  'page_size' => 0,
+                  'title' => 'Project History', 'subtitle' => 'Project updates this week', 'icon' => 'bi-kanban', 'color' => 'bg-light-green',
+                  'block' => $section('project_history'), 'first_column' => 'project', 'link_url' => site_url('projects'),
+              )); ?>
+            </div>
+          </div>
+          <div class="col-lg-6">
+            <?php $this->load->view('my_works/_pulse_history_card', array(
+                'page_size' => 0,
+                'title' => 'Ad hoc History', 'subtitle' => 'Ad hoc updates this week', 'icon' => 'bi-lightning', 'color' => 'bg-light-orange',
+                'block' => $section('adhoc_history'), 'first_column' => '', 'link_url' => site_url('my-works'),
+            )); ?>
+          </div>
         </div>
-        <div>
-            <h3 class="premium-card-title">Client History</h3>
-            <p class="premium-card-subtitle">Real-time overview of client updates</p>
-        </div>
-        <div class="premium-card-menu"><i class="bi bi-three-dots-vertical"></i></div>
-      </div>
-      
-      <?php if (empty($client_history_var['items'])): ?>
-      <p class="text-muted" style="font-size:0.9rem;">No activity today.</p>
-      <?php else: ?>
-      <div class="premium-table-wrap">
-        <table class="premium-table">
-          <thead>
-            <tr>
-              <th>Title</th>
-              <th>Project</th>
-              <th>Client</th>
-              <th>Action / Status</th>
-              <th>Created By</th>
-              <th>Time</th>
-            </tr>
-          </thead>
-          <tbody>
-            <?php foreach (array_slice($client_history_var['items'], 0, 5) as $row): ?>
-            <?php 
-                // Determine badge color based on action
-                $action_lower = strtolower($row['action']);
-                $badge_class = 'badge-gray-light';
-                if (strpos($action_lower, 'add') !== false || strpos($action_lower, 'create') !== false) $badge_class = 'badge-success-light';
-                elseif (strpos($action_lower, 'updat') !== false || strpos($action_lower, 'edit') !== false) $badge_class = 'badge-info-light';
-                elseif (strpos($action_lower, 'delet') !== false || strpos($action_lower, 'remov') !== false) $badge_class = 'badge-warning-light';
-                elseif (strpos($action_lower, 'note') !== false || strpos($action_lower, 'comment') !== false) $badge_class = 'badge-purple-light';
-            ?>
-            <tr>
-              <td>
-                <a href="<?php echo esc_view($row['url'], ENT_QUOTES, 'UTF-8'); ?>" class="premium-title-link" title="<?php echo esc_view($row['detail'], ENT_QUOTES, 'UTF-8'); ?>">
-                  <?php echo esc_view($row['title'], ENT_QUOTES, 'UTF-8'); ?>
-                </a>
-              </td>
-              <td><?php echo esc_view($row['project_name'] ?: '-', ENT_QUOTES, 'UTF-8'); ?></td>
-              <td><?php echo esc_view($row['client_name'] ?: '-', ENT_QUOTES, 'UTF-8'); ?></td>
-              <td><span class="premium-badge <?php echo $badge_class; ?>"><?php echo esc_view($row['action'], ENT_QUOTES, 'UTF-8'); ?></span></td>
-              <td><?php echo esc_view($row['user_name'], ENT_QUOTES, 'UTF-8'); ?></td>
-              <td class="text-nowrap text-muted"><?php echo esc_view(date('M j, H:i', strtotime($row['at'])), ENT_QUOTES, 'UTF-8'); ?></td>
-            </tr>
-            <?php endforeach; ?>
-          </tbody>
-        </table>
-      </div>
-      <?php endif; ?>
-      
-      <div class="premium-footer">
-        <a href="<?php echo site_url('clients'); ?>" class="premium-footer-link">View All Client History <i class="bi bi-chevron-right" style="font-size:0.75rem;"></i></a>
-      </div>
-    </div>
-    <?php $daily_activity_var = $section('daily_activity'); if (!is_array($daily_activity_var)) { $daily_activity_var = array('items' => array(), 'total' => 0, 'more' => 0); } ?>
-    <div class="premium-card">
-      <div class="premium-card-header">
-        <div class="premium-icon-box bg-light-purple">
-            <i class="bi bi-journal-text"></i>
-        </div>
-        <div>
-            <h3 class="premium-card-title">Daily Activity</h3>
-            <p class="premium-card-subtitle">Recent work activities logged today</p>
-        </div>
-        <div class="premium-card-menu"><i class="bi bi-three-dots-vertical"></i></div>
-      </div>
-      
-      <?php if (empty($daily_activity_var['items'])): ?>
-      <p class="text-muted" style="font-size:0.9rem;">No activity today.</p>
-      <?php else: ?>
-      <div class="premium-table-wrap">
-        <table class="premium-table">
-          <thead>
-            <tr>
-              <th>Title</th>
-              <th>Project</th>
-              <th>Client</th>
-              <th>Action / Status</th>
-              <th>Created By</th>
-              <th>Time</th>
-            </tr>
-          </thead>
-          <tbody>
-            <?php foreach (array_slice($daily_activity_var['items'], 0, 5) as $row): ?>
-            <?php 
-                // Determine badge color based on action
-                $action_lower = strtolower($row['action']);
-                $badge_class = 'badge-gray-light';
-                if (strpos($action_lower, 'add') !== false || strpos($action_lower, 'create') !== false) $badge_class = 'badge-success-light';
-                elseif (strpos($action_lower, 'updat') !== false || strpos($action_lower, 'edit') !== false) $badge_class = 'badge-info-light';
-                elseif (strpos($action_lower, 'delet') !== false || strpos($action_lower, 'remov') !== false) $badge_class = 'badge-warning-light';
-                elseif (strpos($action_lower, 'note') !== false || strpos($action_lower, 'comment') !== false) $badge_class = 'badge-purple-light';
-            ?>
-            <tr>
-              <td>
-                <a href="<?php echo esc_view($row['url'], ENT_QUOTES, 'UTF-8'); ?>" class="premium-title-link" title="<?php echo esc_view($row['detail'], ENT_QUOTES, 'UTF-8'); ?>">
-                  <?php echo esc_view($row['title'], ENT_QUOTES, 'UTF-8'); ?>
-                </a>
-              </td>
-              <td><?php echo esc_view($row['project_name'] ?: '-', ENT_QUOTES, 'UTF-8'); ?></td>
-              <td><?php echo esc_view($row['client_name'] ?: '-', ENT_QUOTES, 'UTF-8'); ?></td>
-              <td><span class="premium-badge <?php echo $badge_class; ?>"><?php echo esc_view($row['action'], ENT_QUOTES, 'UTF-8'); ?></span></td>
-              <td><?php echo esc_view($row['user_name'], ENT_QUOTES, 'UTF-8'); ?></td>
-              <td class="text-nowrap text-muted"><?php echo esc_view(date('M j, H:i', strtotime($row['at'])), ENT_QUOTES, 'UTF-8'); ?></td>
-            </tr>
-            <?php endforeach; ?>
-          </tbody>
-        </table>
-      </div>
-      <?php endif; ?>
-      
-      <div class="premium-footer">
-        <a href="<?php echo site_url('daily-activity/list'); ?>" class="premium-footer-link">View All Daily Activity <i class="bi bi-chevron-right" style="font-size:0.75rem;"></i></a>
-      </div>
-    </div>
-    <?php $adhoc_history_var = $section('adhoc_history'); if (!is_array($adhoc_history_var)) { $adhoc_history_var = array('items' => array(), 'total' => 0, 'more' => 0); } ?>
-    <div class="premium-card">
-      <div class="premium-card-header">
-        <div class="premium-icon-box bg-light-orange">
-            <i class="bi bi-lightning"></i>
-        </div>
-        <div>
-            <h3 class="premium-card-title">Ad hoc History</h3>
-            <p class="premium-card-subtitle">Updates on ad hoc assignments</p>
-        </div>
-        <div class="premium-card-menu"><i class="bi bi-three-dots-vertical"></i></div>
-      </div>
-      
-      <?php if (empty($adhoc_history_var['items'])): ?>
-      <p class="text-muted" style="font-size:0.9rem;">No activity today.</p>
-      <?php else: ?>
-      <div class="premium-table-wrap">
-        <table class="premium-table">
-          <thead>
-            <tr>
-              <th>Title</th>
-              <th>Project</th>
-              <th>Client</th>
-              <th>Action / Status</th>
-              <th>Created By</th>
-              <th>Time</th>
-            </tr>
-          </thead>
-          <tbody>
-            <?php foreach (array_slice($adhoc_history_var['items'], 0, 5) as $row): ?>
-            <?php 
-                // Determine badge color based on action
-                $action_lower = strtolower($row['action']);
-                $badge_class = 'badge-gray-light';
-                if (strpos($action_lower, 'add') !== false || strpos($action_lower, 'create') !== false) $badge_class = 'badge-success-light';
-                elseif (strpos($action_lower, 'updat') !== false || strpos($action_lower, 'edit') !== false) $badge_class = 'badge-info-light';
-                elseif (strpos($action_lower, 'delet') !== false || strpos($action_lower, 'remov') !== false) $badge_class = 'badge-warning-light';
-                elseif (strpos($action_lower, 'note') !== false || strpos($action_lower, 'comment') !== false) $badge_class = 'badge-purple-light';
-            ?>
-            <tr>
-              <td>
-                <a href="<?php echo esc_view($row['url'], ENT_QUOTES, 'UTF-8'); ?>" class="premium-title-link" title="<?php echo esc_view($row['detail'], ENT_QUOTES, 'UTF-8'); ?>">
-                  <?php echo esc_view($row['title'], ENT_QUOTES, 'UTF-8'); ?>
-                </a>
-              </td>
-              <td><?php echo esc_view($row['project_name'] ?: '-', ENT_QUOTES, 'UTF-8'); ?></td>
-              <td><?php echo esc_view($row['client_name'] ?: '-', ENT_QUOTES, 'UTF-8'); ?></td>
-              <td><span class="premium-badge <?php echo $badge_class; ?>"><?php echo esc_view($row['action'], ENT_QUOTES, 'UTF-8'); ?></span></td>
-              <td><?php echo esc_view($row['user_name'], ENT_QUOTES, 'UTF-8'); ?></td>
-              <td class="text-nowrap text-muted"><?php echo esc_view(date('M j, H:i', strtotime($row['at'])), ENT_QUOTES, 'UTF-8'); ?></td>
-            </tr>
-            <?php endforeach; ?>
-          </tbody>
-        </table>
-      </div>
-      <?php endif; ?>
-      
-      <div class="premium-footer">
-        <a href="<?php echo site_url('my-works'); ?>" class="premium-footer-link">View All Ad hoc History <i class="bi bi-chevron-right" style="font-size:0.75rem;"></i></a>
-      </div>
-    </div>
-    <?php $project_history_var = $section('project_history'); if (!is_array($project_history_var)) { $project_history_var = array('items' => array(), 'total' => 0, 'more' => 0); } ?>
-    <div class="premium-card">
-      <div class="premium-card-header">
-        <div class="premium-icon-box bg-light-green">
-            <i class="bi bi-kanban"></i>
-        </div>
-        <div>
-            <h3 class="premium-card-title">Project History</h3>
-            <p class="premium-card-subtitle">Latest progress on project updates</p>
-        </div>
-        <div class="premium-card-menu"><i class="bi bi-three-dots-vertical"></i></div>
-      </div>
-      
-      <?php if (empty($project_history_var['items'])): ?>
-      <p class="text-muted" style="font-size:0.9rem;">No activity today.</p>
-      <?php else: ?>
-      <div class="premium-table-wrap">
-        <table class="premium-table">
-          <thead>
-            <tr>
-              <th>Title</th>
-              <th>Project</th>
-              <th>Client</th>
-              <th>Action / Status</th>
-              <th>Created By</th>
-              <th>Time</th>
-            </tr>
-          </thead>
-          <tbody>
-            <?php foreach (array_slice($project_history_var['items'], 0, 5) as $row): ?>
-            <?php 
-                // Determine badge color based on action
-                $action_lower = strtolower($row['action']);
-                $badge_class = 'badge-gray-light';
-                if (strpos($action_lower, 'add') !== false || strpos($action_lower, 'create') !== false) $badge_class = 'badge-success-light';
-                elseif (strpos($action_lower, 'updat') !== false || strpos($action_lower, 'edit') !== false) $badge_class = 'badge-info-light';
-                elseif (strpos($action_lower, 'delet') !== false || strpos($action_lower, 'remov') !== false) $badge_class = 'badge-warning-light';
-                elseif (strpos($action_lower, 'note') !== false || strpos($action_lower, 'comment') !== false) $badge_class = 'badge-purple-light';
-            ?>
-            <tr>
-              <td>
-                <a href="<?php echo esc_view($row['url'], ENT_QUOTES, 'UTF-8'); ?>" class="premium-title-link" title="<?php echo esc_view($row['detail'], ENT_QUOTES, 'UTF-8'); ?>">
-                  <?php echo esc_view($row['title'], ENT_QUOTES, 'UTF-8'); ?>
-                </a>
-              </td>
-              <td><?php echo esc_view($row['project_name'] ?: '-', ENT_QUOTES, 'UTF-8'); ?></td>
-              <td><?php echo esc_view($row['client_name'] ?: '-', ENT_QUOTES, 'UTF-8'); ?></td>
-              <td><span class="premium-badge <?php echo $badge_class; ?>"><?php echo esc_view($row['action'], ENT_QUOTES, 'UTF-8'); ?></span></td>
-              <td><?php echo esc_view($row['user_name'], ENT_QUOTES, 'UTF-8'); ?></td>
-              <td class="text-nowrap text-muted"><?php echo esc_view(date('M j, H:i', strtotime($row['at'])), ENT_QUOTES, 'UTF-8'); ?></td>
-            </tr>
-            <?php endforeach; ?>
-          </tbody>
-        </table>
-      </div>
-      <?php endif; ?>
-      
-      <div class="premium-footer">
-        <a href="<?php echo site_url('projects'); ?>" class="premium-footer-link">View All Project History <i class="bi bi-chevron-right" style="font-size:0.75rem;"></i></a>
-      </div>
-    </div>
-      </div>
       </div>
     </div>
   </div>
@@ -721,6 +515,33 @@ $pulse_count_badge = function ($total) {
 
 <script>
 (function() {
+    document.querySelectorAll('.premium-card[data-page-size]').forEach(function(card) {
+        var rows = card.querySelectorAll('tbody tr');
+        var size = parseInt(card.getAttribute('data-page-size'), 10);
+        var pages = Math.ceil(rows.length / size);
+        var page = 0;
+        function showPage(step) {
+            page = Math.min(Math.max(page + step, 0), pages - 1);
+            rows.forEach(function(row, i) {
+                row.style.display = (i >= page * size && i < (page + 1) * size) ? '' : 'none';
+            });
+            var info = card.querySelector('.pulse-page-info');
+            if (info) {
+                info.textContent = 'Page ' + (page + 1) + ' of ' + pages;
+                card.querySelector('[data-page="-1"]').disabled = page === 0;
+                card.querySelector('[data-page="1"]').disabled = page === pages - 1;
+            }
+        }
+        card.querySelectorAll('[data-page]').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                showPage(parseInt(btn.getAttribute('data-page'), 10));
+            });
+        });
+        if (pages > 0) {
+            showPage(0);
+        }
+    });
+
     var urlParams = new URLSearchParams(window.location.search);
     var currentTab = urlParams.get('tab');
     
