@@ -5,35 +5,18 @@ if (!function_exists('my_works_status_fallback_definitions')) {
     function my_works_status_fallback_definitions()
     {
         return array(
-            array('name' => 'New', 'code' => 'new', 'color' => '#3b82f6', 'icon' => 'circle', 'display_order' => 1),
-            array('name' => 'In Progress', 'code' => 'in_progress', 'color' => '#eab308', 'icon' => 'play-circle', 'display_order' => 2),
-            array('name' => 'Needs Discussion', 'code' => 'need_discussion', 'color' => '#ef4444', 'icon' => 'chat-dots', 'display_order' => 3),
-            array('name' => 'Closed', 'code' => 'closed', 'color' => '#22c55e', 'icon' => 'check-circle', 'display_order' => 4),
+            array('name' => 'Pending', 'code' => 'pending', 'color' => '#6c757d', 'icon' => 'circle', 'display_order' => 1),
+            array('name' => 'In Progress', 'code' => 'in_progress', 'color' => '#007bff', 'icon' => 'play-circle', 'display_order' => 2),
+            array('name' => 'Need To Discuss', 'code' => 'need_discuss', 'color' => '#1f73bd', 'icon' => 'chat-dots', 'display_order' => 3),
+            array('name' => 'Completed', 'code' => 'completed', 'color' => '#28a745', 'icon' => 'check-circle', 'display_order' => 4),
             array('name' => 'Postponed', 'code' => 'postponed', 'color' => '#f97316', 'icon' => 'pause-circle', 'display_order' => 5),
         );
     }
 }
 
-if (!function_exists('my_works_status_ensure_seeded')) {
-    function my_works_status_ensure_seeded()
-    {
-        static $done = false;
-        if ($done) {
-            return;
-        }
-        $done = true;
-        $CI =& get_instance();
-        $CI->load->model('Status_model', 'statuses');
-        if (!method_exists($CI->statuses, 'seed_my_works_statuses_if_missing')) {
-            return;
-        }
-        $CI->statuses->seed_my_works_statuses_if_missing();
-    }
-}
-
 if (!function_exists('my_works_status_records')) {
     /**
-     * Active my_works statuses from statuses table (ordered).
+     * Active task statuses from statuses table (ordered); Second Brain items are tasks.
      *
      * @return array<int, object>
      */
@@ -43,17 +26,16 @@ if (!function_exists('my_works_status_records')) {
         if ($cache !== null) {
             return $cache;
         }
-        my_works_status_ensure_seeded();
         $records = array();
         $CI =& get_instance();
         if ($CI->db->table_exists('statuses')) {
             $CI->load->model('Status_model', 'statuses');
-            $records = $CI->statuses->get_by_type('my_works', true);
+            $records = $CI->statuses->get_by_type('tasks', true);
         }
         if (empty($records)) {
             foreach (my_works_status_fallback_definitions() as $def) {
                 $records[] = (object) array_merge($def, array(
-                    'type'      => 'my_works',
+                    'type'      => 'tasks',
                     'is_active' => 1,
                     'icon'      => $def['icon'],
                 ));
@@ -72,7 +54,7 @@ if (!function_exists('my_works_status_codes')) {
             $codes[] = (string) $row->code;
         }
         if (empty($codes)) {
-            return array('new', 'in_progress', 'closed');
+            return array('pending', 'in_progress', 'completed');
         }
         return $codes;
     }
@@ -82,6 +64,9 @@ if (!function_exists('my_works_status_default_code')) {
     function my_works_status_default_code()
     {
         $codes = my_works_status_codes();
+        if (in_array('pending', $codes, true)) {
+            return 'pending';
+        }
         return $codes[0];
     }
 }
@@ -145,12 +130,14 @@ if (!function_exists('my_works_status_bootstrap_class')) {
     function my_works_status_bootstrap_class($code)
     {
         $map = array(
-            'new'              => 'secondary',
-            'in_progress'      => 'primary',
-            'need_discussion'  => 'danger',
-            'needs_discussion' => 'danger',
-            'closed'           => 'success',
-            'postponed'        => 'warning',
+            'pending'      => 'secondary',
+            'in_progress'  => 'primary',
+            'need_discuss' => 'danger',
+            'blocked'      => 'danger',
+            'review'       => 'info',
+            'completed'    => 'success',
+            'closed'       => 'success',
+            'postponed'    => 'warning',
         );
         $code = (string) $code;
         if (isset($map[$code])) {
@@ -179,7 +166,7 @@ if (!function_exists('my_works_finished_status_codes')) {
             return $codes;
         }
         // Use a fresh query so we do not reset an in-progress Query Builder.
-        $sql = "SELECT code, name FROM statuses WHERE type = 'my_works'";
+        $sql = "SELECT code, name FROM statuses WHERE type = 'tasks'";
         $query = $CI->db->query($sql);
         if (!$query) {
             return $codes;
@@ -232,7 +219,7 @@ if (!function_exists('my_works_status_is_closed')) {
 
 if (!function_exists('my_works_row_is_finished')) {
     /**
-     * Finished when status is closed/complete OR closed_at is set.
+     * Finished when the status is closed/complete (tasks status is the only source).
      *
      * @param object|array $row
      */
@@ -244,13 +231,7 @@ if (!function_exists('my_works_row_is_finished')) {
         if (!$row) {
             return false;
         }
-        if (isset($row->status) && my_works_status_is_closed($row->status)) {
-            return true;
-        }
-        if (!empty($row->closed_at) && (string) $row->closed_at !== '0000-00-00 00:00:00') {
-            return true;
-        }
-        return false;
+        return isset($row->status) && my_works_status_is_closed($row->status);
     }
 }
 
@@ -265,12 +246,12 @@ if (!function_exists('my_works_status_dashboard_dot_class')) {
     function my_works_status_dashboard_dot_class($code)
     {
         $map = array(
-            'new'              => 'new',
-            'in_progress'      => 'in_progress',
-            'need_discussion'  => 'need_discussion',
-            'needs_discussion' => 'need_discussion',
-            'closed'           => 'closed',
-            'postponed'        => 'postponed',
+            'pending'      => 'new',
+            'in_progress'  => 'in_progress',
+            'need_discuss' => 'need_discussion',
+            'completed'    => 'closed',
+            'closed'       => 'closed',
+            'postponed'    => 'postponed',
         );
         $code = (string) $code;
         if (isset($map[$code])) {
@@ -293,7 +274,7 @@ if (!function_exists('my_works_status_sanitize')) {
         if (my_works_status_is_valid($fallback)) {
             return $fallback;
         }
-        return 'new';
+        return 'pending';
     }
 }
 
@@ -310,20 +291,5 @@ if (!function_exists('my_works_apply_open_status_filter')) {
         if (!empty($codes)) {
             $db->where_not_in($column, $codes);
         }
-
-        $CI =& get_instance();
-        if (!isset($CI->db) || !function_exists('schema_table_has_column')
-            || !schema_table_has_column($CI->db, 'my_works', 'closed_at')
-        ) {
-            return;
-        }
-
-        // MySQL 8 / strict mode rejects DATETIME literal '0000-00-00 00:00:00' (errno 1525).
-        // Compare as CHAR so legacy zero-dates still count as open.
-        $closed_col = (strpos($column, 'w.') === 0) ? 'w.closed_at' : 'closed_at';
-        $db->group_start()
-            ->where($closed_col . ' IS NULL', null, false)
-            ->or_where("CAST(" . $closed_col . " AS CHAR) = '0000-00-00 00:00:00'", null, false)
-            ->group_end();
     }
 }

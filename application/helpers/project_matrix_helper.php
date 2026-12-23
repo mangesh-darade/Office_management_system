@@ -70,9 +70,6 @@ if (!function_exists('project_matrix_high_impact')) {
         if ($open_tasks >= 3) {
             return true;
         }
-        if ((int) (isset($project->open_works) ? $project->open_works : 0) >= 2) {
-            return true;
-        }
         return false;
     }
 }
@@ -82,9 +79,6 @@ if (!function_exists('project_matrix_high_effort')) {
     {
         $open_tasks = max(0, (int) (isset($project->total_tasks) ? $project->total_tasks : 0) - (int) (isset($project->completed_tasks) ? $project->completed_tasks : 0));
         if ($open_tasks > 5) {
-            return true;
-        }
-        if ((int) (isset($project->open_works) ? $project->open_works : 0) > 3) {
             return true;
         }
         if (!empty($project->start_date) && !empty($project->end_date)) {
@@ -151,44 +145,6 @@ if (!function_exists('project_matrix_task_stats')) {
     }
 }
 
-if (!function_exists('project_matrix_work_counts')) {
-    function project_matrix_work_counts($db, array $project_ids)
-    {
-        $out = array();
-        if (empty($project_ids) || !$db->table_exists('my_works')) {
-            return $out;
-        }
-        if (!function_exists('schema_table_has_column')) {
-            $CI =& get_instance();
-            $CI->load->helper('schema_columns');
-        }
-        if (!schema_table_has_column($db, 'my_works', 'project_id')) {
-            return $out;
-        }
-        $ids = array();
-        foreach ($project_ids as $id) {
-            $id = (int) $id;
-            if ($id > 0) {
-                $ids[] = $id;
-            }
-        }
-        if (empty($ids)) {
-            return $out;
-        }
-        $rows = $db->select('project_id, COUNT(*) AS cnt', false)
-            ->from('my_works')
-            ->where_in('project_id', $ids)
-            ->where('status !=', 'closed')
-            ->group_by('project_id')
-            ->get()
-            ->result();
-        foreach ($rows as $r) {
-            $out[(int) $r->project_id] = (int) $r->cnt;
-        }
-        return $out;
-    }
-}
-
 if (!function_exists('project_matrix_enrich_projects')) {
     function project_matrix_enrich_projects($db, array $projects)
     {
@@ -197,7 +153,6 @@ if (!function_exists('project_matrix_enrich_projects')) {
             $ids[] = (int) $p->id;
         }
         $task_stats = project_matrix_task_stats($db, $ids);
-        $work_counts = project_matrix_work_counts($db, $ids);
 
         foreach ($projects as $p) {
             $pid = (int) $p->id;
@@ -206,7 +161,6 @@ if (!function_exists('project_matrix_enrich_projects')) {
             $p->total_tasks = $total;
             $p->completed_tasks = $completed;
             $p->completion_pct = $total > 0 ? round(($completed / $total) * 100, 1) : 0;
-            $p->open_works = isset($work_counts[$pid]) ? (int) $work_counts[$pid] : 0;
             $p->is_at_risk = project_matrix_is_at_risk($p);
             $p->matrix_quadrant = project_matrix_quadrant_for_project($p);
             if (!empty($p->end_date)) {

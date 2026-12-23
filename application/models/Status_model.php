@@ -164,16 +164,6 @@ class Status_model extends CI_Model {
         return $options;
     }
 
-    public function seed_my_works_statuses_if_missing()
-    {
-        if (!$this->db->table_exists('statuses')) {
-            return;
-        }
-        $CI =& get_instance();
-        $CI->load->helper('my_works_status');
-        $this->seed_module_statuses_if_missing('my_works', my_works_status_fallback_definitions());
-    }
-
     public function seed_module_statuses_if_missing($type, array $definitions)
     {
         if (!$this->db->table_exists('statuses') || empty($definitions)) {

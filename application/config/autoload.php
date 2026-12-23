@@ -93,6 +93,8 @@ $autoload['helper'] = array('url','form','download');
 // Load permission helper to check module access in views
 $autoload['helper'][] = 'permission';
 $autoload['helper'][] = 'attendance';
+// Status lists, labels and badges from Settings > Statuses
+$autoload['helper'][] = 'module_status';
 $autoload['helper'][] = 'training';
 // Load company helper for dynamic company name retrieval
 $autoload['helper'][] = 'company';

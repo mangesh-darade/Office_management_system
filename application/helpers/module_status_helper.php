@@ -188,3 +188,24 @@ if (!function_exists('module_status_sanitize')) {
         return $code;
     }
 }
+
+if (!function_exists('module_status_color')) {
+    function module_status_color($code, $type)
+    {
+        foreach (module_status_records($type) as $row) {
+            if ((string) $row->code === (string) $code && preg_match('/^#[0-9a-fA-F]{6}$/', (string) $row->color)) {
+                return (string) $row->color;
+            }
+        }
+        return '#6c757d';
+    }
+}
+
+if (!function_exists('module_status_badge')) {
+    function module_status_badge($code, $type)
+    {
+        $color = module_status_color($code, $type);
+        return '<span class="badge text-dark" style="background-color:' . $color . '26;border:1px solid ' . $color . '">'
+            . html_escape(module_status_label($code, $type)) . '</span>';
+    }
+}
