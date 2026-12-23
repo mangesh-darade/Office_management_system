@@ -186,7 +186,28 @@ $show_project_toolbar = true;
     <input type="hidden" name="complete_view" value="1">
     <?php endif; ?>
 
-    <?php if (isset($filter_departments) && !empty($filter_departments)): ?>
+    <?php
+      $filter_client_id = isset($filter_client_id) ? (int) $filter_client_id : 0;
+      $filter_clients = isset($filter_clients) && is_array($filter_clients) ? $filter_clients : array();
+    ?>
+    <?php if (!empty($filter_clients)): ?>
+    <label class="project-dash-filter-label">
+      <span class="project-dash-filter-label-text">Client</span>
+      <select name="client_id" class="form-select form-select-sm project-dash-filter-select">
+        <option value="0"<?php echo $filter_client_id < 1 ? ' selected' : ''; ?>>All Clients</option>
+        <?php foreach ($filter_clients as $fc): ?>
+          <?php
+            $fc_id = (int) $fc->id;
+            $fc_name = isset($fc->company_name) ? trim((string) $fc->company_name) : '';
+            $fc_label = $fc_name !== '' ? $fc_name : ('Client #' . $fc_id);
+          ?>
+          <option value="<?php echo $fc_id; ?>"<?php echo $filter_client_id === $fc_id ? ' selected' : ''; ?>><?php echo esc_view($fc_label, ENT_QUOTES, 'UTF-8'); ?></option>
+        <?php endforeach; ?>
+      </select>
+    </label>
+    <?php endif; ?>
+
+    <?php if (isset($filter_departments) && (!empty($filter_departments) || !empty($filter_client_id))): ?>
     <label class="project-dash-filter-label">
       <span class="project-dash-filter-label-text">Department</span>
       <select name="department_id" class="form-select form-select-sm project-dash-filter-select">
@@ -213,28 +234,7 @@ $show_project_toolbar = true;
     </label>
     <?php endif; ?>
 
-    <?php
-      $filter_client_id = isset($filter_client_id) ? (int) $filter_client_id : 0;
-      $filter_clients = isset($filter_clients) && is_array($filter_clients) ? $filter_clients : array();
-    ?>
-    <?php if (!empty($filter_clients)): ?>
-    <label class="project-dash-filter-label">
-      <span class="project-dash-filter-label-text">Client</span>
-      <select name="client_id" class="form-select form-select-sm project-dash-filter-select">
-        <option value="0"<?php echo $filter_client_id < 1 ? ' selected' : ''; ?>>All Clients</option>
-        <?php foreach ($filter_clients as $fc): ?>
-          <?php
-            $fc_id = (int) $fc->id;
-            $fc_name = isset($fc->company_name) ? trim((string) $fc->company_name) : '';
-            $fc_label = $fc_name !== '' ? $fc_name : ('Client #' . $fc_id);
-          ?>
-          <option value="<?php echo $fc_id; ?>"<?php echo $filter_client_id === $fc_id ? ' selected' : ''; ?>><?php echo esc_view($fc_label, ENT_QUOTES, 'UTF-8'); ?></option>
-        <?php endforeach; ?>
-      </select>
-    </label>
-    <?php endif; ?>
-
-    <?php if (!empty($filter_projects)): ?>
+    <?php if (!empty($filter_projects) || $filter_department_id > 0 || !empty($filter_client_id)): ?>
     <label class="project-dash-filter-label">
       <span class="project-dash-filter-label-text">Project</span>
       <select name="project_id" class="form-select form-select-sm project-dash-filter-select">
@@ -261,7 +261,7 @@ $show_project_toolbar = true;
       </select>
     </label>
 
-    <?php if (!empty($filter_users)): ?>
+    <?php if (!empty($filter_users) || $filter_department_id > 0): ?>
     <label class="project-dash-filter-label">
       <span class="project-dash-filter-label-text">Employee</span>
       <select name="user_id" class="form-select form-select-sm project-dash-filter-select">
@@ -298,6 +298,17 @@ $show_project_toolbar = true;
 </div>
 <?php endif; ?>
 
+<?php
+// Second Brain tab: no count tiles. Projects with tasks or requirements show under "Ongoing", the rest under "Other".
+$group_counts = array('ongoing' => 0, 'other' => 0);
+if ($embed) {
+    foreach ($project_cards as $card) {
+        $group = (!empty($card['tasks']) || !empty($card['requirements'])) ? 'ongoing' : 'other';
+        $group_counts[$group]++;
+    }
+}
+?>
+<?php if (!$embed): ?>
 <div class="project-dash-summary">
   <a class="project-dash-stat<?php echo ($filter_status === 'all' || $filter_status === '') ? ' is-active' : ''; ?>"
      href="<?php echo esc_view($pd_url(array('status' => 'all')), ENT_QUOTES, 'UTF-8'); ?>"
@@ -334,13 +345,31 @@ $show_project_toolbar = true;
     </a>
   <?php endforeach; ?>
 </div>
+<?php endif; ?>
 
 <?php if (empty($project_cards)): ?>
   <div class="card project-dash-card">
     <div class="card-body text-center py-3 text-muted small">No projects available.</div>
   </div>
 <?php else: ?>
+  <?php if ($embed): ?>
+  <style>
+  #pdTabOngoing:checked ~ .project-dash-grid [data-group="other"],
+  #pdTabOther:checked ~ .project-dash-grid [data-group="ongoing"] { display: none !important; }
+  </style>
+  <input type="radio" class="btn-check" name="pd_group" id="pdTabOngoing" checked>
+  <label class="btn btn-outline-primary btn-sm rounded-pill px-3 mb-2" for="pdTabOngoing">Ongoing</label>
+  <input type="radio" class="btn-check" name="pd_group" id="pdTabOther">
+  <label class="btn btn-outline-primary btn-sm rounded-pill px-3 mb-2" for="pdTabOther">Other</label>
+  <?php endif; ?>
   <div class="row project-dash-grid align-items-start">
+    <?php if ($embed): ?>
+      <?php foreach ($group_counts as $group => $group_count): ?>
+        <?php if ($group_count === 0): ?>
+        <div class="col-12 text-center py-3 text-muted small" data-group="<?php echo $group; ?>">No projects available.</div>
+        <?php endif; ?>
+      <?php endforeach; ?>
+    <?php endif; ?>
     <?php foreach ($project_cards as $card): ?>
       <?php
         $p = $card['project'];
@@ -356,6 +385,7 @@ $show_project_toolbar = true;
         $item_count = count($row_items);
       ?>
       <div class="col-12 col-md-6 col-lg-4 project-dash-grid-col"
+           data-group="<?php echo $item_count > 0 ? 'ongoing' : 'other'; ?>"
            data-project-search="<?php echo esc_view(strtolower(trim(
              (isset($p->name) ? (string) $p->name : '') . ' ' .
              (isset($p->code) ? (string) $p->code : '') . ' ' .
@@ -393,7 +423,7 @@ $show_project_toolbar = true;
                       <th>Item</th>
                       <th>Assignee</th>
                       <th style="width: 55px;">Date</th>
-                      <th class="text-end" style="width: 52px;">Est.hr</th>
+                      <th class="text-end" style="width: 60px;">Spent.hr</th>
                       <th style="width: 110px;">Status</th>
                     </tr>
                   </thead>
@@ -417,9 +447,7 @@ $show_project_toolbar = true;
                         if (!function_exists('estimate_hours_row')) {
                             $this->load->helper('estimate_hours');
                         }
-                        $est_label = ($kind === 'task')
-                          ? estimate_hours_row(isset($row->estimate_hours) ? $row->estimate_hours : null)
-                          : '—';
+                        $spent_label = estimate_hours_row(isset($row->actual_hours) ? $row->actual_hours : null);
                         if ($kind === 'requirement') {
                             $item_url = site_url('requirements/view/' . (int) $row->id);
                             $type_prefix = 'Req: ';
@@ -439,7 +467,7 @@ $show_project_toolbar = true;
                         </td>
                         <td class="project-dash-assignee" title="<?php echo esc_view($assignee, ENT_QUOTES, 'UTF-8'); ?>"><?php echo esc_view($assignee); ?></td>
                         <td class="project-dash-date"><?php echo esc_view($task_date); ?></td>
-                        <td class="text-end text-nowrap project-dash-est" title="Estimate (hrs)"><?php echo esc_view($est_label); ?></td>
+                        <td class="text-end text-nowrap project-dash-est" title="Spent (hrs)"><?php echo esc_view($spent_label); ?></td>
                         <td>
                           <select class="form-select form-select-sm project-dash-status-select" 
                                   data-id="<?php echo (int) $row->id; ?>" 

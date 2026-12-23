@@ -173,7 +173,7 @@
       <div class="mt-4 d-flex gap-2">
         <button class="btn btn-primary" type="submit"><?php echo $action === 'edit' ? 'Save Changes' : 'Create Project'; ?></button>
         <?php if ($embed): ?>
-          <button type="button" class="btn btn-light" onclick="if (window.parent && typeof window.parent.closeProjectModal === 'function') { window.parent.closeProjectModal(); } else { window.close && window.close(); }">Cancel</button>
+          <button type="button" class="btn btn-light" onclick="window.close();">Cancel</button>
         <?php else: ?>
           <a class="btn btn-light" href="<?php echo site_url('projects'); ?>">Cancel</a>
         <?php endif; ?>

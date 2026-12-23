@@ -137,7 +137,7 @@ class Reports_projects extends Reports_base {
         $filter_options = [
             'clients' => [],
             'projects' => [],
-            'statuses' => ['received','under_review','approved','in_progress','completed','on_hold','rejected','cancelled'],
+            'statuses' => module_status_codes('requirements'),
             'priorities' => ['low','medium','high','critical']
         ];
         
@@ -345,7 +345,7 @@ class Reports_projects extends Reports_base {
         // Get filter options
         $filter_options = [
             'projects' => [],
-            'statuses' => ['pending','in_progress','completed','blocked']
+            'statuses' => module_status_codes('tasks')
         ];
         
         if ($this->db->table_exists('projects')) {
@@ -949,7 +949,7 @@ class Reports_projects extends Reports_base {
 
         $filter_options = array(
             'projects' => $this->report_defects->project_options(),
-            'statuses' => array('open', 'in_progress', 'fixed', 'verified', 'closed', 'rejected'),
+            'statuses' => module_status_codes('defects'),
             'severities' => array('low', 'medium', 'high', 'critical'),
         );
 

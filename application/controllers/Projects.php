@@ -377,8 +377,9 @@ class Projects extends CI_Controller {
                 $safe_name = json_encode($name);
                 echo "<!doctype html><html><head><meta charset=\"utf-8\"><title>Project created</title></head><body>";
                 echo "<script>\n".
-                     "if (window.parent && typeof window.parent.onProjectCreated === 'function') {\n".
-                     "  window.parent.onProjectCreated(".$project_id.", " . $safe_name . ");\n".
+                     "if (window.opener && typeof window.opener.onProjectCreated === 'function') {\n".
+                     "  window.opener.onProjectCreated(".$project_id.", " . $safe_name . ");\n".
+                     "  window.close();\n".
                      "} else {\n".
                      "  window.close && window.close();\n".
                      "}\n".
@@ -508,8 +509,18 @@ class Projects extends CI_Controller {
             $can_delete_releases = function_exists('has_module_access')
                 && (has_module_access('releases_delete') || has_module_access('releases'));
 
+            // Client dropdown of the Tasks / Requirements / Defects tabs.
+            $row_client_ids = array(!empty($project->client_id) ? (int) $project->client_id : 0);
+            foreach (array($tasks, $requirements, $defects) as $rows) {
+                foreach ($rows as $row) {
+                    $row_client_ids[] = !empty($row->client_id) ? (int) $row->client_id : 0;
+                }
+            }
+            $client_names = $this->_inline_client_options($row_client_ids);
+
             $data = [
                 'project' => $project,
+                'client_names' => $client_names,
                 'tasks' => $tasks,
                 'members' => $members,
                 'requirements' => $requirements,
@@ -536,6 +547,17 @@ class Projects extends CI_Controller {
             log_message('error', 'Project view error: ' . $e->getMessage());
             show_error('An error occurred while loading project details.', 500);
         }
+    }
+
+    // GET /projects/history-attachment/{id}/{activity_id}/{index}
+    public function history_attachment($id, $activity_id, $index = 0)
+    {
+        require_module_access(['projects', 'projects_list'], true);
+        if (!$this->_user_can_access_project((int) $id)) {
+            return;
+        }
+        $this->load->helper('history_attachment');
+        history_attachment_send('projects', (int) $id, (int) $activity_id, (int) $index);
     }
 
     // POST /projects/add-comment/{id}
@@ -565,17 +587,27 @@ class Projects extends CI_Controller {
             $note = trim((string) $this->input->post('comment'));
         }
         $history_url = 'projects/' . $id . '?tab=history';
-        if ((string) $this->input->get('popup') === '1' || (string) $this->input->post('popup') === '1') {
-            $history_url .= '&popup=1';
+        $this->load->helper('history_attachment');
+        $picked = history_attachment_picked();
+        $this->load->helper('history_spent');
+        $spent = history_spent_posted();
+        if ($note === '' && !empty($picked)) {
+            $note = 'Attachment: ' . implode(', ', array_column($picked, 'name'));
+        }
+
+        if ($note === '' && $spent !== null) {
+            $note = 'Spent ' . $spent . ' hr';
         }
         if ($note === '') {
-            $this->session->set_flashdata('error', 'History note cannot be empty.');
+            $this->session->set_flashdata('error', 'Add a note or attachment.');
             redirect($history_url);
             return;
         }
 
         $uid = (int) $this->session->userdata('user_id');
-        $this->Project_model->log_activity($id, $uid, 'note', $note);
+        $activity_id = $this->Project_model->log_activity($id, $uid, 'note', $note);
+        history_attachment_save('projects', $id, $activity_id, $picked);
+        history_spent_save('projects', $activity_id, $spent);
         $this->load->helper('activity');
         log_activity('projects', 'note', $id, 'History note on project: ' . (isset($project->code) ? $project->code : $project->name));
 
@@ -631,6 +663,20 @@ class Projects extends CI_Controller {
             $filter_clients = $this->db->get()->result();
         }
 
+        // Client selected: Department list shows only departments of that client's projects.
+        $has_project_department = schema_table_has_column($this->db, 'projects', 'department_id');
+        $client_department_ids = array();
+        if ($has_project_client && $has_project_department && $filter_client_id > 0) {
+            foreach ($projects as $sp) {
+                if ((int) $sp->client_id === $filter_client_id && !empty($sp->department_id)) {
+                    $client_department_ids[(int) $sp->department_id] = true;
+                }
+            }
+            if ($filter_department_id > 0 && !isset($client_department_ids[$filter_department_id])) {
+                $filter_department_id = -1;
+            }
+        }
+
         $filter_projects = array();
         if ($this->db->table_exists('projects')) {
             $this->db->select('id, name');
@@ -641,6 +687,9 @@ class Projects extends CI_Controller {
             data_scope_apply_project_scope($this->db, 'projects');
             if ($has_project_client && $filter_client_id > 0) {
                 $this->db->where('client_id', $filter_client_id);
+            }
+            if ($has_project_department && $filter_department_id > 0) {
+                $this->db->where('department_id', $filter_department_id);
             }
             $this->db->order_by('name', 'asc');
             $filter_projects = $this->db->get()->result();
@@ -673,6 +722,23 @@ class Projects extends CI_Controller {
         $department_map = array();
         foreach ($filter_departments as $dept) {
             $department_map[(int)$dept->id] = (string)$dept->dept_name;
+        }
+        if ($has_project_client && $has_project_department && $filter_client_id > 0) {
+            $client_departments = array();
+            foreach ($filter_departments as $dept) {
+                if (isset($client_department_ids[(int) $dept->id])) {
+                    $client_departments[] = $dept;
+                }
+            }
+            $filter_departments = $client_departments;
+        }
+
+        // Department selected: Employee list shows only that department's people.
+        if ($filter_department_id > 0) {
+            $filter_users = $this->_filter_users_by_department($filter_users, $department_map, $filter_department_id);
+            if ($filter_user_id > 0 && !in_array($filter_user_id, array_map('intval', array_column($filter_users, 'id')), true)) {
+                $filter_user_id = -1;
+            }
         }
 
         if (!empty($projects)) {
@@ -1106,7 +1172,7 @@ class Projects extends CI_Controller {
             $skipped = 0;
             $row_errors = array();
             $line = 1;
-            $allowed_status = array('planned', 'active', 'on_hold', 'completed', 'cancelled');
+            $allowed_status = module_status_codes('projects');
             $prev_debug = $this->db->db_debug;
             $this->db->db_debug = false;
             while (($row = fgetcsv($opened['handle'])) !== false) {
@@ -1812,7 +1878,7 @@ class Projects extends CI_Controller {
             }
         }
         if (empty($codes)) {
-            $codes = array('pending', 'in_progress', 'completed', 'blocked');
+            $codes = module_status_codes('tasks');
         }
         return $codes;
     }
@@ -1892,6 +1958,9 @@ class Projects extends CI_Controller {
         );
         if (schema_table_has_column($this->db, 'tasks', 'estimate_hours')) {
             $select[] = 't.estimate_hours';
+        }
+        if (schema_table_has_column($this->db, 'tasks', 'actual_hours')) {
+            $select[] = 't.actual_hours';
         }
         if ($this->db->table_exists('users')) {
             $select[] = 'u.email AS assignee_email';
@@ -2008,36 +2077,99 @@ class Projects extends CI_Controller {
         $assigned_to = ($assigned_raw !== '' && $assigned_raw !== null) ? (int) $assigned_raw : null;
         $estimate_hours = array_key_exists('estimate_hours', $_POST) ? $this->input->post('estimate_hours') : null;
 
+        // Est / spent hours: not posted = keep, empty box = clear.
+        $hours = array();
+        foreach (array('estimate_hours' => 'Estimate', 'actual_hours' => 'Spent') as $column => $label) {
+            if (!array_key_exists($column, $_POST)) {
+                continue;
+            }
+            $raw_hours = trim((string) $this->input->post($column));
+            $value = ($raw_hours === '') ? null : estimate_hours_parse($raw_hours);
+            if ($value === false) {
+                return $this->_inline_json(false, array(), $label . ' (hrs) must be a number between 0 and 9999.99.', 400);
+            }
+            $hours[$column] = $value;
+        }
+
+        // Client dropdown: saved with the row on tasks, requirements and defects.
+        $client_tables = array('task' => 'tasks', 'requirement' => 'requirements', 'defect' => 'project_defects');
+        if (array_key_exists('client_id', $_POST) && isset($client_tables[$type])
+            && schema_table_has_column($this->db, $client_tables[$type], 'client_id')) {
+            $client_id = (int) $this->input->post('client_id');
+            if ($client_id > 0) {
+                $allowed_ids = array(!empty($project->client_id) ? (int) $project->client_id : 0);
+                if ($item_id > 0) {
+                    $current = $this->db->select('client_id')->where('id', $item_id)->where('project_id', $project_id)->get($client_tables[$type])->row();
+                    $allowed_ids[] = $current ? (int) $current->client_id : 0;
+                }
+                $allowed_clients = $this->_inline_client_options($allowed_ids);
+                if (!isset($allowed_clients[$client_id])) {
+                    return $this->_inline_json(false, array(), 'Client not allowed', 400);
+                }
+            }
+            $hours['client_id'] = $client_id > 0 ? $client_id : null;
+        }
+
         if ($type === 'task') {
-            return $this->_inline_save_task($project_id, $item_id, $title, $status, $priority, $assigned_to, $estimate_hours);
+            return $this->_inline_save_task($project_id, $item_id, $title, $status, $priority, $assigned_to, $estimate_hours, $hours);
         }
         if ($type === 'requirement') {
-            return $this->_inline_save_requirement($project, $item_id, $title, $status, $priority, $assigned_to);
+            return $this->_inline_save_requirement($project, $item_id, $title, $status, $priority, $assigned_to, $hours);
         }
         if ($type === 'defect') {
-            return $this->_inline_save_defect($project_id, $item_id, $title, $status, $priority, $assigned_to);
+            return $this->_inline_save_defect($project_id, $item_id, $title, $status, $priority, $assigned_to, $hours);
         }
         if ($type === 'release') {
-            return $this->_inline_save_release($project_id, $item_id, $title, $status, trim((string) $this->input->post('planned_date')));
+            return $this->_inline_save_release($project_id, $item_id, $title, $status, trim((string) $this->input->post('planned_date')), $hours);
         }
 
         return $this->_inline_json(false, array(), 'Invalid type', 400);
     }
 
-    private function _inline_save_release($project_id, $item_id, $title, $status, $planned_date)
+    /**
+     * Clients the user may pick (same scope as the dashboard filter), plus ids already in use on the project.
+     *
+     * @return array id => company name
+     */
+    private function _inline_client_options($extra_ids = array())
+    {
+        $options = array();
+        if (!$this->db->table_exists('clients')) {
+            return $options;
+        }
+        $extra_ids = array_values(array_filter(array_unique(array_map('intval', $extra_ids))));
+        $this->db->select('id, company_name')->from('clients')->order_by('company_name', 'ASC');
+        if (data_scope_visible_user_ids() !== null) {
+            $this->db->group_start()->where_in('id', empty($extra_ids) ? array(0) : $extra_ids);
+            data_scope_apply_owner_or_assignee_or($this->db, array('created_by', 'account_manager_id'), 'clients');
+            $this->db->group_end();
+        }
+        foreach ($this->db->get()->result() as $client) {
+            $options[(int) $client->id] = (string) $client->company_name;
+        }
+        return $options;
+    }
+
+    private function _inline_save_release($project_id, $item_id, $title, $status, $planned_date, $hours = array())
     {
         if (!$this->db->table_exists('project_releases')) {
             return $this->_inline_json(false, array(), 'Releases module unavailable', 400);
         }
         $this->load->model('Engagement_model', 'eng');
         $uid = (int) $this->session->userdata('user_id');
-        $allowed_status = array('planned', 'in_progress', 'released', 'cancelled');
+        $allowed_status = module_status_codes('releases');
         if (!in_array($status, $allowed_status, true)) {
             $status = 'planned';
         }
         $planned = null;
         if ($planned_date !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $planned_date)) {
             $planned = $planned_date;
+        }
+
+        foreach (array_keys($hours) as $column) {
+            if (!schema_table_has_column($this->db, 'project_releases', $column)) {
+                unset($hours[$column]);
+            }
         }
 
         if ($item_id > 0) {
@@ -2055,7 +2187,7 @@ class Projects extends CI_Controller {
             if ($status === 'released' && empty($rel->released_at)) {
                 $data['released_at'] = date('Y-m-d H:i:s');
             }
-            $this->eng->save_release($data, $item_id);
+            $this->eng->save_release(array_merge($data, $hours), $item_id);
             return $this->_inline_json(true, array('id' => $item_id));
         }
 
@@ -2071,7 +2203,7 @@ class Projects extends CI_Controller {
             $n++;
             $version = 'v1.0.' . $n;
         }
-        $new_id = $this->eng->save_release(array(
+        $new_id = $this->eng->save_release(array_merge(array(
             'project_id' => $project_id,
             'version' => $version,
             'title' => $title,
@@ -2079,7 +2211,7 @@ class Projects extends CI_Controller {
             'planned_date' => $planned,
             'status' => $status,
             'created_by' => $uid,
-        ));
+        ), $hours));
         $this->eng->log_activity($new_id, $uid, 'created', 'Created from project tab');
         return $this->_inline_json(true, array('id' => $new_id, 'version' => $version));
     }
@@ -2234,9 +2366,37 @@ class Projects extends CI_Controller {
             ->set_output(json_encode($payload));
     }
 
-    private function _inline_save_task($project_id, $item_id, $title, $status, $priority, $assigned_to, $estimate_hours = null)
+    /**
+     * Keep users of one department (employees.department holds the name; user_departments the extra ones).
+     */
+    private function _filter_users_by_department($users, $department_map, $department_id)
     {
-        $allowed_status = array('pending', 'in_progress', 'completed', 'blocked');
+        $user_ids = array();
+        if (isset($department_map[$department_id]) && $this->db->table_exists('employees')) {
+            $rows = $this->db->select('user_id')->where('department', $department_map[$department_id])->get('employees')->result();
+            foreach ($rows as $row) {
+                $user_ids[(int) $row->user_id] = true;
+            }
+        }
+        if ($this->db->table_exists('user_departments')) {
+            $rows = $this->db->select('user_id')->where('department_id', (int) $department_id)->get('user_departments')->result();
+            foreach ($rows as $row) {
+                $user_ids[(int) $row->user_id] = true;
+            }
+        }
+
+        $result = array();
+        foreach ($users as $user) {
+            if (isset($user_ids[(int) $user->id])) {
+                $result[] = $user;
+            }
+        }
+        return $result;
+    }
+
+    private function _inline_save_task($project_id, $item_id, $title, $status, $priority, $assigned_to, $estimate_hours = null, $hours = array())
+    {
+        $allowed_status = module_status_codes('tasks');
         $allowed_priority = array('low', 'medium', 'high', 'urgent');
         if ($status === '' || !in_array($status, $allowed_status, true)) {
             $status = 'pending';
@@ -2277,6 +2437,9 @@ class Projects extends CI_Controller {
             if ($est_provided && in_array('estimate_hours', $task_fields, true)) {
                 $update['estimate_hours'] = $est;
             }
+            if (in_array('actual_hours', $task_fields, true)) {
+                $update = array_merge($update, $hours);
+            }
             $this->db->where('id', $item_id)->update('tasks', $update);
             return $this->_inline_json(true, array('id' => $item_id));
         }
@@ -2303,18 +2466,21 @@ class Projects extends CI_Controller {
         if ($est_provided && in_array('estimate_hours', $task_fields, true)) {
             $insert['estimate_hours'] = $est;
         }
+        if (in_array('actual_hours', $task_fields, true)) {
+            $insert = array_merge($insert, $hours);
+        }
         $this->db->insert('tasks', $insert);
         $new_id = (int) $this->db->insert_id();
         return $this->_inline_json(true, array('id' => $new_id));
     }
 
-    private function _inline_save_requirement($project, $item_id, $title, $status, $priority, $assigned_to)
+    private function _inline_save_requirement($project, $item_id, $title, $status, $priority, $assigned_to, $hours = array())
     {
         if (!$this->db->table_exists('requirements')) {
             return $this->_inline_json(false, array(), 'Requirements module unavailable', 400);
         }
 
-        $allowed_status = array('received', 'under_review', 'approved', 'in_progress', 'completed', 'on_hold', 'rejected', 'cancelled');
+        $allowed_status = module_status_codes('requirements');
         $allowed_priority = array('low', 'medium', 'high', 'critical');
         if ($status === '' || !in_array($status, $allowed_status, true)) {
             $status = 'received';
@@ -2324,6 +2490,12 @@ class Projects extends CI_Controller {
         }
         if ($priority === '' || !in_array($priority, $allowed_priority, true)) {
             $priority = 'medium';
+        }
+
+        foreach (array_keys($hours) as $column) {
+            if (!schema_table_has_column($this->db, 'requirements', $column)) {
+                unset($hours[$column]);
+            }
         }
 
         if ($item_id > 0) {
@@ -2337,13 +2509,13 @@ class Projects extends CI_Controller {
             if ($title === '') {
                 return $this->_inline_json(false, array(), 'Title is required', 400);
             }
-            $this->db->where('id', $item_id)->update('requirements', array(
+            $this->db->where('id', $item_id)->update('requirements', array_merge(array(
                 'title' => $title,
                 'status' => $status,
                 'priority' => $priority,
                 'assigned_to' => $assigned_to,
                 'updated_at' => date('Y-m-d H:i:s'),
-            ));
+            ), $hours));
             return $this->_inline_json(true, array('id' => $item_id, 'req_number' => $req->req_number));
         }
 
@@ -2354,18 +2526,10 @@ class Projects extends CI_Controller {
             $title = 'New requirement';
         }
 
-        $client_id = 0;
+        // Project without a client: the requirement's client stays empty.
+        $client_id = null;
         if (schema_table_has_column($this->db, 'projects', 'client_id') && !empty($project->client_id)) {
             $client_id = (int) $project->client_id;
-        }
-        if ($client_id < 1 && $this->db->table_exists('clients')) {
-            $client_row = $this->db->select('id')->order_by('id', 'ASC')->limit(1)->get('clients')->row();
-            if ($client_row) {
-                $client_id = (int) $client_row->id;
-            }
-        }
-        if ($client_id < 1) {
-            return $this->_inline_json(false, array(), 'No client available for requirement', 400);
         }
 
         $user_id = (int) $this->session->userdata('user_id');
@@ -2387,7 +2551,7 @@ class Projects extends CI_Controller {
             'created_at' => $now,
             'updated_at' => $now,
         );
-        $this->db->insert('requirements', $insert);
+        $this->db->insert('requirements', array_merge($insert, $hours));
         $new_id = (int) $this->db->insert_id();
 
         if ($this->db->table_exists('requirement_versions')) {
@@ -2410,13 +2574,13 @@ class Projects extends CI_Controller {
         return $this->_inline_json(true, array('id' => $new_id, 'req_number' => $req_number));
     }
 
-    private function _inline_save_defect($project_id, $item_id, $title, $status, $priority, $assigned_to)
+    private function _inline_save_defect($project_id, $item_id, $title, $status, $priority, $assigned_to, $hours = array())
     {
         if (!$this->db->table_exists('project_defects')) {
             return $this->_inline_json(false, array(), 'Defects module unavailable', 400);
         }
 
-        $allowed_status = array('open', 'in_progress', 'fixed', 'verified', 'closed', 'rejected');
+        $allowed_status = module_status_codes('defects');
         $allowed_priority = array('low', 'medium', 'high', 'critical');
         if ($status === '' || !in_array($status, $allowed_status, true)) {
             $status = 'open';
@@ -2427,6 +2591,12 @@ class Projects extends CI_Controller {
 
         $this->load->model('Defect_model', 'project_defects');
         $this->load->helper(array('defects_releases', 'change_tracker', 'activity'));
+
+        foreach (array_keys($hours) as $column) {
+            if (!schema_table_has_column($this->db, 'project_defects', $column)) {
+                unset($hours[$column]);
+            }
+        }
 
         if ($item_id > 0) {
             if (!has_module_access('defects_edit') && !has_module_access('defects')) {
@@ -2441,12 +2611,12 @@ class Projects extends CI_Controller {
             }
             $uid = (int) $this->session->userdata('user_id');
             $old_assignee = (int) $defect->assigned_to;
-            $this->project_defects->save_defect(array(
+            $this->project_defects->save_defect(array_merge(array(
                 'title' => $title,
                 'status' => $status,
                 'priority' => $priority,
                 'assigned_to' => $assigned_to,
-            ), $item_id);
+            ), $hours), $item_id);
             if ($assigned_to && (int) $assigned_to !== $old_assignee) {
                 defect_notify_assignee($item_id, (int) $assigned_to, $title, $uid);
             }
@@ -2462,7 +2632,7 @@ class Projects extends CI_Controller {
 
         $uid = (int) $this->session->userdata('user_id');
         $defect_number = $this->project_defects->next_defect_number();
-        $new_id = $this->project_defects->save_defect(array(
+        $new_id = $this->project_defects->save_defect(array_merge(array(
             'defect_number' => $defect_number,
             'project_id' => $project_id,
             'title' => $title,
@@ -2472,7 +2642,7 @@ class Projects extends CI_Controller {
             'status' => $status,
             'reported_by' => $uid,
             'assigned_to' => $assigned_to,
-        ));
+        ), $hours));
         $this->project_defects->log_activity($new_id, $uid, 'created', 'Created from project tab');
         if ($assigned_to) {
             defect_notify_assignee($new_id, (int) $assigned_to, $title, $uid);

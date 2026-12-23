@@ -184,8 +184,9 @@
 }
 
 /* Keep complete toggle after search on the far right when both exist */
-.project-dash-compact .project-dash-filter-form > .project-dash-complete-toggle {
-  margin-left: 0;
+.project-dash-compact .project-dash-filter-form > .project-dash-complete-toggle,
+.project-dash-compact .project-dash-filters > .project-dash-complete-toggle {
+  margin-left: auto;
 }
 
 /* Summary strip */
