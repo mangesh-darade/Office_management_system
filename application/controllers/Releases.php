@@ -196,7 +196,7 @@ class Releases extends CI_Controller
 
             $line = 1;
 
-            $allowed_status = array('planned', 'in_progress', 'released', 'cancelled');
+            $allowed_status = module_status_codes('releases');
 
             $prev_debug = $this->db->db_debug;
 
@@ -374,6 +374,17 @@ class Releases extends CI_Controller
 
 
 
+    // GET /releases/history-attachment/{id}/{activity_id}/{index}
+    public function history_attachment($id, $activity_id, $index = 0)
+    {
+        require_module_access(array('releases_view', 'releases_list', 'releases'), true);
+        if (!$this->eng->get_release((int) $id)) {
+            show_404();
+        }
+        $this->load->helper('history_attachment');
+        history_attachment_send('releases', (int) $id, (int) $activity_id, (int) $index);
+    }
+
     public function add_comment($id)
 
     {
@@ -404,15 +415,25 @@ class Releases extends CI_Controller
 
         $note = trim((string) $this->input->post('note'));
 
+        $this->load->helper('history_attachment');
+        $picked = history_attachment_picked();
+        $this->load->helper('history_spent');
+        $spent = history_spent_posted();
+        if ($note === '' && !empty($picked)) {
+            $note = 'Attachment: ' . implode(', ', array_column($picked, 'name'));
+        }
         if ($note === '') {
 
             $note = trim((string) $this->input->post('comment'));
 
         }
 
+        if ($note === '' && $spent !== null) {
+            $note = 'Spent ' . $spent . ' hr';
+        }
         if ($note === '') {
 
-            $this->session->set_flashdata('error', 'History note cannot be empty.');
+            $this->session->set_flashdata('error', 'Add a note or attachment.');
 
             redirect('releases/view/' . $id . '?tab=history');
 
@@ -421,6 +442,9 @@ class Releases extends CI_Controller
         }
 
         $this->eng->log_activity($id, $uid, 'note', $note);
+        $activity_id = (int) $this->db->insert_id();
+        history_attachment_save('releases', $id, $activity_id, $picked);
+        history_spent_save('releases', $activity_id, $spent);
 
         log_activity('releases', 'note', $id, 'History note on release: ' . $item->version);
 

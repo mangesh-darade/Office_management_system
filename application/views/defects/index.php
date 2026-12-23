@@ -190,7 +190,7 @@ if (!$embed) {
           <span class="defect-filter-label">Status</span>
           <select name="status" id="fltStatus" class="form-select form-select-sm">
             <option value="">All</option>
-            <?php foreach (array('open', 'in_progress', 'fixed', 'verified', 'closed', 'rejected') as $s): ?>
+            <?php foreach (module_status_codes('defects') as $s): ?>
               <option value="<?php echo $s; ?>" <?php echo (!empty($filters['status']) && $filters['status'] === $s) ? 'selected' : ''; ?>>
                 <?php echo ucfirst(str_replace('_', ' ', $s)); ?>
               </option>
@@ -406,7 +406,7 @@ if (!$embed) {
   var projects = <?php echo json_encode(array_map(function ($p) { return array('id' => (int) $p->id, 'name' => (string) $p->name); }, $projects)); ?>;
   var members = <?php echo json_encode(array_map(function ($m) { return array('id' => (int) $m->id, 'name' => (string) $m->name); }, isset($inline_members) && is_array($inline_members) ? $inline_members : $members)); ?>;
   var severities = ['low', 'medium', 'high', 'critical'];
-  var statuses = ['open', 'in_progress', 'fixed', 'verified', 'closed', 'rejected'];
+  var statuses = <?php echo json_encode(module_status_codes('defects')); ?>;
   var userName = <?php echo json_encode((string) $this->session->userdata('name')); ?>;
 
   function esc(v) { var d = document.createElement('div'); d.textContent = v == null ? '' : String(v); return d.innerHTML; }
@@ -420,7 +420,7 @@ if (!$embed) {
     return h;
   }
   var sevClass = <?php echo json_encode(array('low' => $sev_class('low'), 'medium' => $sev_class('medium'), 'high' => $sev_class('high'), 'critical' => $sev_class('critical'))); ?>;
-  var stClass = <?php echo json_encode(array_combine(array('open', 'in_progress', 'fixed', 'verified', 'closed', 'rejected'), array_map($status_class, array('open', 'in_progress', 'fixed', 'verified', 'closed', 'rejected')))); ?>;
+  var stClass = <?php echo json_encode(array_combine(module_status_codes('defects'), array_map($status_class, module_status_codes('defects')))); ?>;
 
   function setState(row, text, isErr) {
     var el = row.querySelector('.defect-inline-state');

@@ -64,14 +64,17 @@ class Defect_model extends CI_Model
         $select = 'd.*, p.name AS project_name, rep.name AS reporter_name, asn.name AS assignee_name, r.version AS release_version';
         if ($this->db->table_exists('clients')
             && schema_table_has_column($this->db, 'projects', 'client_id')) {
-            $select .= ', c.company_name AS client_name, p.client_id AS client_id';
+            // A client picked on the defect wins over the project's client.
+            $defect_client = schema_table_has_column($this->db, 'project_defects', 'client_id')
+                ? 'COALESCE(d.client_id, p.client_id)' : 'p.client_id';
+            $select .= ', c.company_name AS client_name, ' . $defect_client . ' AS client_id';
         }
-        $this->db->select($select);
+        $this->db->select($select, false);
         $this->db->from('project_defects d');
         $this->db->join('projects p', 'p.id = d.project_id', 'left');
         if ($this->db->table_exists('clients')
             && schema_table_has_column($this->db, 'projects', 'client_id')) {
-            $this->db->join('clients c', 'c.id = p.client_id', 'left');
+            $this->db->join('clients c', 'c.id = ' . $defect_client, 'left', false);
         }
         $this->db->join('users rep', 'rep.id = d.reported_by', 'left');
         $this->db->join('users asn', 'asn.id = d.assigned_to', 'left');
@@ -172,13 +175,15 @@ class Defect_model extends CI_Model
         $this->db->select('d.*, p.name AS project_name, rep.name AS reporter_name, asn.name AS assignee_name, ver.name AS verifier_name, r.version AS release_version, r.title AS release_title, t.title AS task_title');
         if ($this->db->table_exists('clients')
             && schema_table_has_column($this->db, 'projects', 'client_id')) {
-            $this->db->select('c.company_name AS client_name, p.client_id AS client_id', false);
+            $defect_client = schema_table_has_column($this->db, 'project_defects', 'client_id')
+                ? 'COALESCE(d.client_id, p.client_id)' : 'p.client_id';
+            $this->db->select('c.company_name AS client_name, ' . $defect_client . ' AS client_id', false);
         }
         $this->db->from('project_defects d');
         $this->db->join('projects p', 'p.id = d.project_id', 'left');
         if ($this->db->table_exists('clients')
             && schema_table_has_column($this->db, 'projects', 'client_id')) {
-            $this->db->join('clients c', 'c.id = p.client_id', 'left');
+            $this->db->join('clients c', 'c.id = ' . $defect_client, 'left', false);
         }
         $this->db->join('users rep', 'rep.id = d.reported_by', 'left');
         $this->db->join('users asn', 'asn.id = d.assigned_to', 'left');

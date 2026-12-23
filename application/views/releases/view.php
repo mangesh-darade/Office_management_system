@@ -30,7 +30,7 @@ $rel_status_pill = function ($s) {
     <?php if ($can_edit): ?>
       <?php $this->load->view('partials/status_quick', array('module_type' => 'releases', 'item_id' => (int) $item->id, 'current' => (string) $item->status, 'url' => site_url('releases/update-status'))); ?>
     <?php else: ?>
-      <span class="<?php echo esc_view($rel_status_pill($item->status)); ?>"><?php echo esc_view(ucwords(str_replace('_', ' ', (string) $item->status))); ?></span>
+      <?php echo module_status_badge($item->status, 'releases'); ?>
     <?php endif; ?>
   </div>
   <div class="defect-view-actions d-flex align-items-center gap-1 flex-shrink-0">
@@ -74,7 +74,7 @@ $rel_status_pill = function ($s) {
       <ul class="list-group list-group-flush border rounded">
         <?php foreach ($related_defects as $d): ?>
         <li class="list-group-item py-2 d-flex justify-content-between align-items-center">
-          <span><span class="badge bg-light text-dark border me-1"><?php echo esc_view($d->status); ?></span><?php echo esc_view($d->defect_number . ': ' . $d->title); ?></span>
+          <span><?php echo module_status_badge($d->status, 'defects'); ?> <?php echo esc_view($d->defect_number . ': ' . $d->title); ?></span>
           <a class="btn btn-sm btn-outline-secondary" href="<?php echo site_url('defects/view/'.$d->id); ?>">View</a>
         </li>
         <?php endforeach; ?>
@@ -115,9 +115,11 @@ $rel_status_pill = function ($s) {
     <div class="card-body">
       <?php if ($can_note): ?>
         <div class="small text-muted fw-semibold mb-1">Save note</div>
-        <form method="post" action="<?php echo site_url('releases/add-comment/' . (int) $item->id); ?>" class="mb-3">
+        <form method="post" action="<?php echo site_url('releases/add-comment/' . (int) $item->id); ?>" enctype="multipart/form-data" class="mb-3">
           <?php echo form_hidden($this->security->get_csrf_token_name(), $this->security->get_csrf_hash()); ?>
           <textarea name="note" id="releaseHistoryNote" class="form-control form-control-sm mb-2" rows="2" placeholder="Add a note to history…"></textarea>
+          <input type="number" name="spent_hours" class="form-control form-control-sm mb-2" min="0" max="9999.99" step="0.01" placeholder="Spent hr (optional)" aria-label="Spent hours" style="max-width:12rem;">
+          <input type="file" name="attachments[]" class="form-control form-control-sm mb-2" multiple title="Optional. Up to 5 files, 5 MB each." accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,.txt,.zip">
           <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg me-1"></i>Save note</button>
         </form>
       <?php endif; ?>
@@ -126,6 +128,9 @@ $rel_status_pill = function ($s) {
         <span class="text-muted small"><?php echo count($history); ?></span>
       </div>
       <?php
+          get_instance()->load->helper('history_attachment');
+          $this->load->helper('history_spent');
+          $spent_map = history_spent_map('releases', $history);
           $oms_history_rows = array();
           foreach ($history as $h) {
               $who = ($h->user_name !== '') ? $h->user_name : 'System';
@@ -143,6 +148,8 @@ $rel_status_pill = function ($s) {
                   'who' => $who,
                   'parts' => preg_split('/\s*;\s*/', $changed),
                   'text' => $changed,
+                  'spent' => history_spent_value($spent_map, $h),
+                  'files' => history_attachment_links('releases', (int) $item->id, $h),
               );
           }
           $this->load->view('partials/history_table', array('history_rows' => $oms_history_rows));

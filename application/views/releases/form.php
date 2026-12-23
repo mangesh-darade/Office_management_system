@@ -70,7 +70,7 @@ $item_val = function ($key, $default = '') use ($item) {
     ?>
     <li class="list-group-item d-flex justify-content-between align-items-center py-2">
       <span>
-        <span class="badge bg-light text-dark border me-1"><?php echo esc_view($d->status); ?></span>
+        <?php echo module_status_badge($d->status, 'defects'); ?> 
         <?php echo esc_view($defectLine); ?>
       </span>
       <button type="button" class="btn btn-sm btn-outline-secondary btn-add-defect-point" data-text="<?php echo esc_view($defectLine); ?>">Add to notes</button>

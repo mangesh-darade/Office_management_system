@@ -224,7 +224,7 @@ class Defects extends CI_Controller
 
             $line = 1;
 
-            $allowed_status = array('open', 'in_progress', 'fixed', 'verified', 'closed', 'rejected');
+            $allowed_status = module_status_codes('defects');
 
             $allowed_level = array('low', 'medium', 'high', 'critical');
 
@@ -909,6 +909,17 @@ class Defects extends CI_Controller
 
 
 
+    // GET /defects/history-attachment/{id}/{activity_id}/{index}
+    public function history_attachment($id, $activity_id, $index = 0)
+    {
+        require_module_access(array('defects_view', 'defects_list', 'defects'), true);
+        if (!$this->defects->get_defect((int) $id)) {
+            show_404();
+        }
+        $this->load->helper('history_attachment');
+        history_attachment_send('defects', (int) $id, (int) $activity_id, (int) $index);
+    }
+
     public function add_comment($id)
 
     {
@@ -939,9 +950,25 @@ class Defects extends CI_Controller
 
         }
 
+        $this->load->helper('history_attachment');
+
+        $picked = history_attachment_picked();
+        $this->load->helper('history_spent');
+        $spent = history_spent_posted();
+
+        if ($note === '' && !empty($picked)) {
+
+            $note = 'Attachment: ' . implode(', ', array_column($picked, 'name'));
+
+        }
+
+
+        if ($note === '' && $spent !== null) {
+            $note = 'Spent ' . $spent . ' hr';
+        }
         if ($note === '') {
 
-            $this->session->set_flashdata('error', 'History note cannot be empty.');
+            $this->session->set_flashdata('error', 'Add a note or attachment.');
 
             redirect('defects/view/' . (int) $id . '?tab=history');
 
@@ -951,6 +978,9 @@ class Defects extends CI_Controller
 
         // Persist as history activity (comments UI replaced by History table).
         $this->defects->log_activity((int) $id, $uid, 'note', $note);
+        $activity_id = (int) $this->db->insert_id();
+        history_attachment_save('defects', (int) $id, $activity_id, $picked);
+        history_spent_save('defects', $activity_id, $spent);
 
         log_activity('defects', 'note', (int) $id, 'History note on defect: ' . $item->defect_number);
 
