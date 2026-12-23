@@ -558,6 +558,21 @@ class Tasks extends CI_Controller {
     }
 
     // GET /tasks/{id}
+    private function _require_task_visible($task)
+    {
+        // Visibility: non-admin group can only view tasks assigned to them (or created_by them when available)
+        $user_id = (int)$this->session->userdata('user_id');
+        $can_view_all = data_scope_sees_all_org_data();
+        if ($user_id && !$can_view_all) {
+            $assigned = isset($task->assigned_to) ? (int)$task->assigned_to : 0;
+            $creator = (isset($task->created_by) ? (int)$task->created_by : 0);
+            $visible_ids = get_accessible_hierarchy_user_ids($user_id, (int)$this->session->userdata('role_id'));
+            $can_see_hierarchy = empty($visible_ids) ? true : (in_array($creator, $visible_ids, true) || in_array($assigned, $visible_ids, true));
+            $is_multi_assignee = multi_assignees_includes_user('task_assignees', 'task_id', (int) $task->id, $user_id);
+            if (!$can_see_hierarchy && $assigned !== $user_id && $creator !== $user_id && !$is_multi_assignee) { show_error('Forbidden', 403); }
+        }
+    }
+
     public function show($id)
     {
         $this->_ensure_reference_url_column();
@@ -607,21 +622,15 @@ class Tasks extends CI_Controller {
         
         if (!$task) show_404();
         
-        // Visibility: non-admin group can only view tasks assigned to them (or created_by them when available)
-        $user_id = (int)$this->session->userdata('user_id');
-        $can_view_all = data_scope_sees_all_org_data();
-        if ($user_id && !$can_view_all) {
-            $assigned = isset($task->assigned_to) ? (int)$task->assigned_to : 0;
-            $creator = (isset($task->created_by) ? (int)$task->created_by : 0);
-            $visible_ids = get_accessible_hierarchy_user_ids($user_id, (int)$this->session->userdata('role_id'));
-            $can_see_hierarchy = empty($visible_ids) ? true : (in_array($creator, $visible_ids, true) || in_array($assigned, $visible_ids, true));
-            $is_multi_assignee = multi_assignees_includes_user('task_assignees', 'task_id', (int) $id, $user_id);
-            if (!$can_see_hierarchy && $assigned !== $user_id && $creator !== $user_id && !$is_multi_assignee) { show_error('Forbidden', 403); }
-        }
+        $this->_require_task_visible($task);
         
         $assignee_names_map = multi_assignees_names_map('task_assignees', 'task_id', array((int) $id));
         $this->load->helper('my_works');
+        $task_files = $this->db->table_exists('task_attachments')
+            ? $this->db->where('task_id', (int) $id)->order_by('id', 'ASC')->get('task_attachments')->result()
+            : array();
         $this->load->view('tasks/view', [
+            'task_files' => $task_files,
             'task' => $task,
             'assignee_names' => isset($assignee_names_map[(int) $id]) ? $assignee_names_map[(int) $id] : array(),
             'history' => $this->Task_model->list_history((int) $id),
@@ -1321,11 +1330,7 @@ class Tasks extends CI_Controller {
         $assigned_field = '';
         $created_field = '';
 
-        if ($source === 'my_works' || $type === 'my_work' || ($type === 'ad_hoc' && $source === 'my_works')) {
-            $table = 'my_works';
-            $assigned_field = 'created_for';
-            $created_field = 'created_by';
-        } else if ($source === 'requirements' || $type === 'requirement') {
+        if ($source === 'requirements' || $type === 'requirement') {
             $table = 'requirements';
             $assigned_field = 'assigned_to';
             $created_field = 'created_by';
@@ -1371,14 +1376,6 @@ class Tasks extends CI_Controller {
         $needs_actual = false;
         if ($table === 'tasks' && status_is_task_completed($status) && !status_is_task_completed($old_status)) {
             $needs_actual = true;
-        }
-        if ($table === 'my_works') {
-            if (!function_exists('my_works_status_is_closed')) {
-                $this->load->helper('my_works_status');
-            }
-            if (my_works_status_is_closed($status) && !my_works_status_is_closed($old_status)) {
-                $needs_actual = true;
-            }
         }
         if ($needs_actual && schema_table_has_column($this->db, $table, 'actual_hours')) {
             $act = actual_hours_require($this->input->post('actual_hours'));
@@ -1437,9 +1434,7 @@ class Tasks extends CI_Controller {
         $user_id = (int) $this->session->userdata('user_id');
         $is_admin = $this->_user_dashboard_can_view_all((int) $this->session->userdata('role_id'));
 
-        if ($source === 'my_works' || $type === 'my_work') {
-            $table = 'my_works'; $af = 'created_for';
-        } elseif ($source === 'requirements' || $type === 'requirement') {
+        if ($source === 'requirements' || $type === 'requirement') {
             $table = 'requirements'; $af = 'assigned_to';
         } else {
             $table = 'tasks'; $af = 'assigned_to';
@@ -1544,7 +1539,7 @@ class Tasks extends CI_Controller {
     }
 
     /**
-     * Primary assignee OR secondary junction assignee (task / requirement / my_works).
+     * Primary assignee OR secondary junction assignee (task / requirement).
      *
      * @param object $item
      * @param int $user_id
@@ -1570,9 +1565,6 @@ class Tasks extends CI_Controller {
         if ($source === 'requirements') {
             return multi_assignees_includes_user('requirement_assignees', 'requirement_id', $id, $user_id);
         }
-        if ($source === 'my_works') {
-            return multi_assignees_includes_user('my_works_assignees', 'work_id', $id, $user_id);
-        }
         return false;
     }
 
@@ -1587,7 +1579,6 @@ class Tasks extends CI_Controller {
         $by_source = array(
             'tasks' => array(),
             'requirements' => array(),
-            'my_works' => array(),
         );
         foreach ($tasks as $task) {
             if (!is_object($task) || empty($task->id)) {
@@ -1598,8 +1589,6 @@ class Tasks extends CI_Controller {
                 $itype = (string) $task->item_type;
                 if ($itype === 'requirement') {
                     $source = 'requirements';
-                } elseif ($itype === 'my_work' || $itype === 'ad_hoc') {
-                    $source = 'my_works';
                 } else {
                     $source = 'tasks';
                 }
@@ -1613,7 +1602,6 @@ class Tasks extends CI_Controller {
         $table_map = array(
             'tasks' => array('task_assignees', 'task_id'),
             'requirements' => array('requirement_assignees', 'requirement_id'),
-            'my_works' => array('my_works_assignees', 'work_id'),
         );
         $out = array();
         if (!function_exists('multi_assignees_ids_map')) {
@@ -1654,8 +1642,6 @@ class Tasks extends CI_Controller {
             $itype = (string) $item->item_type;
             if ($itype === 'requirement') {
                 $source = 'requirements';
-            } elseif ($itype === 'my_work' || $itype === 'ad_hoc') {
-                $source = 'my_works';
             } else {
                 $source = 'tasks';
             }
@@ -1673,43 +1659,6 @@ class Tasks extends CI_Controller {
     }
 
     /**
-     * @param array $items
-     * @return array
-     */
-    private function _user_dashboard_dedupe_items(array $items)
-    {
-        if (empty($items)) {
-            return $items;
-        }
-        $linked_task_ids = array();
-        foreach ($items as $item) {
-            if (!is_object($item)) {
-                continue;
-            }
-            $source = isset($item->item_source) ? (string) $item->item_source : '';
-            if ($source === 'my_works' && !empty($item->task_id)) {
-                $linked_task_ids[(int) $item->task_id] = true;
-            }
-        }
-        if (empty($linked_task_ids)) {
-            return $items;
-        }
-        $deduped = array();
-        foreach ($items as $item) {
-            if (!is_object($item)) {
-                $deduped[] = $item;
-                continue;
-            }
-            $source = isset($item->item_source) ? (string) $item->item_source : '';
-            if ($source === 'tasks' && isset($linked_task_ids[(int) $item->id])) {
-                continue;
-            }
-            $deduped[] = $item;
-        }
-        return $deduped;
-    }
-
-    /**
      * @param object $t
      * @param array $status_maps
      * @return array
@@ -1721,17 +1670,13 @@ class Tasks extends CI_Controller {
         if ($item_source === '') {
             if ($item_type === 'requirement') {
                 $item_source = 'requirements';
-            } else if ($item_type === 'my_work') {
-                $item_source = 'my_works';
             } else {
                 $item_source = 'tasks';
             }
         }
 
         $status_scope = 'task';
-        if ($item_source === 'my_works' || $item_type === 'my_work' || ($item_type === 'ad_hoc' && $item_source === 'my_works')) {
-            $status_scope = 'my_work';
-        } else if ($item_type === 'requirement' || $item_source === 'requirements') {
+        if ($item_type === 'requirement' || $item_source === 'requirements') {
             $status_scope = 'requirement';
         }
 
@@ -1740,8 +1685,6 @@ class Tasks extends CI_Controller {
             $url = site_url('tasks/' . $t->id);
         } else if ($item_source === 'requirements') {
             $url = site_url('requirements/view/' . $t->id);
-        } else if ($item_source === 'my_works') {
-            $url = site_url('my-works/' . $t->id);
         }
 
         $status = isset($t->status) ? (string) $t->status : 'pending';
@@ -1751,8 +1694,6 @@ class Tasks extends CI_Controller {
         if (isset($scope_map[$status])) {
             $status_label = isset($scope_map[$status]->name) ? (string) $scope_map[$status]->name : $status_label;
             $status_color = isset($scope_map[$status]->color) ? (string) $scope_map[$status]->color : $status_color;
-        } elseif ($status_scope === 'my_work' && function_exists('my_works_status_hex_color')) {
-            $status_color = my_works_status_hex_color($status);
         }
 
         $detail = '';
@@ -2121,151 +2062,6 @@ class Tasks extends CI_Controller {
                 $all_items[] = $row;
             }
         }
-
-        // 3. Fetch My Works (Second Brain)
-        if ($this->db->table_exists('my_works')) {
-            $select = array(
-                "'my_work' AS item_type",
-                'm.id',
-                'm.title',
-                'm.status',
-                'm.created_at',
-            );
-            if (schema_table_has_column($this->db, 'my_works', 'due_date')) {
-                $select[] = 'm.due_date';
-            }
-            if (schema_table_has_column($this->db, 'my_works', 'task_id')) {
-                $select[] = 'm.task_id';
-            }
-            if (schema_table_has_column($this->db, 'my_works', 'created_by')) {
-                $select[] = 'm.created_by';
-            }
-            if (schema_table_has_column($this->db, 'my_works', 'created_for')) {
-                $select[] = 'm.created_for AS assigned_to';
-            } else if (schema_table_has_column($this->db, 'my_works', 'created_by')) {
-                $select[] = 'm.created_by AS assigned_to';
-            }
-            if (schema_table_has_column($this->db, 'my_works', 'project_id')) {
-                $select[] = 'm.project_id';
-            }
-            if (schema_table_has_column($this->db, 'my_works', 'estimate_hours')) {
-                $select[] = 'm.estimate_hours';
-            }
-            if (schema_table_has_column($this->db, 'my_works', 'actual_hours')) {
-                $select[] = 'm.actual_hours';
-            }
-
-            $this->db->from('my_works m');
-
-            if ($this->db->table_exists('projects') && schema_table_has_column($this->db, 'projects', 'name')
-                && schema_table_has_column($this->db, 'my_works', 'project_id')) {
-                $select[] = 'p.name AS project_name';
-                $this->db->join('projects p', 'p.id = m.project_id', 'left');
-                if ($this->db->table_exists('clients') && schema_table_has_column($this->db, 'projects', 'client_id')) {
-                    $select[] = 'p.client_id AS client_id';
-                    $select[] = 'cl.company_name AS client_name';
-                    $this->db->join('clients cl', 'cl.id = p.client_id', 'left');
-                }
-            }
-
-            if ($can_view_all) {
-                if ($this->db->table_exists('employees') && schema_table_has_column($this->db, 'employees', 'user_id')) {
-                    if (schema_table_has_column($this->db, 'my_works', 'created_for')) {
-                        if (schema_table_has_column($this->db, 'employees', 'name')) {
-                            $select[] = 'e.name AS assignee_name';
-                        }
-                        if (schema_table_has_column($this->db, 'employees', 'emp_code')) {
-                            $select[] = 'e.emp_code AS assignee_code';
-                        }
-                        $this->db->join('employees e', 'e.user_id = m.created_for', 'left');
-                    } else if (schema_table_has_column($this->db, 'my_works', 'created_by')) {
-                        if (schema_table_has_column($this->db, 'employees', 'name')) {
-                            $select[] = 'e.name AS assignee_name';
-                        }
-                        if (schema_table_has_column($this->db, 'employees', 'emp_code')) {
-                            $select[] = 'e.emp_code AS assignee_code';
-                        }
-                        $this->db->join('employees e', 'e.user_id = m.created_by', 'left');
-                    }
-                }
-                if ($this->db->table_exists('users')) {
-                    if (schema_table_has_column($this->db, 'my_works', 'created_for')) {
-                        if (schema_table_has_column($this->db, 'users', 'email')) {
-                            $select[] = 'u.email AS assignee_email';
-                        }
-                        if (schema_table_has_column($this->db, 'users', 'full_name')) {
-                            $select[] = 'u.full_name AS assignee_full_name';
-                        }
-                        if (schema_table_has_column($this->db, 'users', 'name')) {
-                            $select[] = 'u.name AS assignee_user_name';
-                        }
-                        $this->db->join('users u', 'u.id = m.created_for', 'left');
-                    } else if (schema_table_has_column($this->db, 'my_works', 'created_by')) {
-                        if (schema_table_has_column($this->db, 'users', 'email')) {
-                            $select[] = 'u.email AS assignee_email';
-                        }
-                        if (schema_table_has_column($this->db, 'users', 'full_name')) {
-                            $select[] = 'u.full_name AS assignee_full_name';
-                        }
-                        if (schema_table_has_column($this->db, 'users', 'name')) {
-                            $select[] = 'u.name AS assignee_user_name';
-                        }
-                        $this->db->join('users u', 'u.id = m.created_by', 'left');
-                    }
-                }
-            }
-
-            $this->db->select(implode(',', $select));
-
-            if ($filter_project_id > 0 && schema_table_has_column($this->db, 'my_works', 'project_id')) {
-                $this->db->where('m.project_id', $filter_project_id);
-            }
-            if ($filter_status !== 'all' && schema_table_has_column($this->db, 'my_works', 'status')) {
-                $this->db->where('m.status', $filter_status);
-            }
-            dashboard_apply_complete_view_to_query($this->db, 'm.status', $complete_view, $filter_status, 'my_work');
-            if ($filter_user_id > 0) {
-                if (schema_table_has_column($this->db, 'my_works', 'created_for')) {
-                    $this->db->group_start();
-                    multi_assignees_apply_user_match(
-                        $this->db,
-                        'm.created_for',
-                        'my_works_assignees',
-                        'work_id',
-                        'm.id',
-                        $filter_user_id
-                    );
-                    if (schema_table_has_column($this->db, 'my_works', 'created_by')) {
-                        $this->db->or_group_start();
-                        $this->db->where('m.created_for IS NULL', null, false);
-                        $this->db->where('m.created_by', $filter_user_id);
-                        $this->db->group_end();
-                        $this->db->or_group_start();
-                        $this->db->where('m.created_for', 0);
-                        $this->db->where('m.created_by', $filter_user_id);
-                        $this->db->group_end();
-                    }
-                    $this->db->group_end();
-                } else if (schema_table_has_column($this->db, 'my_works', 'created_by')) {
-                    $this->db->where('m.created_by', $filter_user_id);
-                }
-            }
-
-            if (!$can_view_all) {
-                data_scope_apply_owner_or_assignee($this->db, array('m.created_for', 'm.created_by'), array(array('my_works_assignees', 'work_id', 'm.id')));
-            }
-
-            $my_work_rows = $this->db->get()->result();
-            foreach ($my_work_rows as $row) {
-                $project_id = isset($row->project_id) ? (int) $row->project_id : 0;
-                $has_project = $project_id > 0 || !empty($row->project_name);
-                $row->item_source = 'my_works';
-                $row->item_type = $has_project ? 'my_work' : 'ad_hoc';
-                $all_items[] = $row;
-            }
-        }
-
-        $all_items = $this->_user_dashboard_dedupe_items($all_items);
 
         if ($filter_status === 'all' && ($complete_view === 'hide' || $complete_view === 'only')) {
             $all_items = dashboard_filter_items_by_complete_view($all_items, $complete_view);
@@ -2646,7 +2442,7 @@ class Tasks extends CI_Controller {
     // GET /tasks/board
     public function board()
     {
-        $statuses = ['pending','in_progress','completed','blocked'];
+        $statuses = module_status_codes('tasks');
         $user_id = (int)$this->session->userdata('user_id');
         $role_id = (int)$this->session->userdata('role_id');
         $is_admin = (function_exists('is_admin_group') && is_admin_group()) || $role_id === 1;
@@ -2772,7 +2568,7 @@ class Tasks extends CI_Controller {
         if ($this->input->method() !== 'post') show_404();
         $id = (int)$this->input->post('id');
         $status = trim($this->input->post('status'));
-        if (!$id || !in_array($status, ['pending','in_progress','completed','blocked'])) {
+        if (!$id || !in_array($status, module_status_codes('tasks'))) {
             return $this->output->set_status_header(400)->set_content_type('application/json')->set_output(json_encode(['ok'=>false,'error'=>'Invalid input']));
         }
         
@@ -2838,7 +2634,7 @@ class Tasks extends CI_Controller {
         $status = trim($this->input->post('status'));
         
         // Validate input
-        if (empty($task_ids) || !is_array($task_ids) || !in_array($status, ['pending','in_progress','completed','blocked'])) {
+        if (empty($task_ids) || !is_array($task_ids) || !in_array($status, module_status_codes('tasks'))) {
             return $this->output->set_status_header(400)->set_content_type('application/json')->set_output(json_encode(['ok'=>false,'error'=>'Invalid input']));
         }
         
@@ -2953,7 +2749,7 @@ class Tasks extends CI_Controller {
             $row_errors = array();
             $project_cache = array();
             $line = 1;
-            $allowed_status = array('pending', 'in_progress', 'completed', 'blocked');
+            $allowed_status = module_status_codes('tasks');
             $prev_debug = $this->db->db_debug;
             $this->db->db_debug = false;
             while (($row = fgetcsv($opened['handle'])) !== false) {
@@ -3212,6 +3008,18 @@ class Tasks extends CI_Controller {
         redirect('tasks');
     }
 
+    // GET /tasks/history-attachment/{id}/{activity_id}/{index}
+    public function history_attachment($id, $activity_id, $index = 0)
+    {
+        $task = $this->db->where('id', (int) $id)->get('tasks')->row();
+        if (!$task) {
+            show_404();
+        }
+        $this->_require_task_visible($task);
+        $this->load->helper('history_attachment');
+        history_attachment_send('tasks', (int) $id, (int) $activity_id, (int) $index);
+    }
+
     // POST /tasks/add-comment/{id} or /tasks/{id}/comment
     public function add_comment($task_id)
     {
@@ -3231,22 +3039,36 @@ class Tasks extends CI_Controller {
             show_404();
             return;
         }
+        $this->_require_task_visible($task);
 
         $note = trim((string) $this->input->post('note'));
         if ($note === '') {
             $note = trim((string) $this->input->post('comment'));
         }
+        $this->load->helper('history_attachment');
+        $picked = history_attachment_picked();
+        $this->load->helper('history_spent');
+        $spent = history_spent_posted();
+        if ($note === '' && !empty($picked)) {
+            $note = 'Attachment: ' . implode(', ', array_column($picked, 'name'));
+        }
+
+        if ($note === '' && $spent !== null) {
+            $note = 'Spent ' . $spent . ' hr';
+        }
         if ($note === '') {
-            $this->session->set_flashdata('error', 'History note cannot be empty.');
+            $this->session->set_flashdata('error', 'Add a note or attachment.');
             redirect('tasks/' . $task_id . '?tab=history');
             return;
         }
 
         // Persist as history activity (comments UI replaced by History table).
-        $this->Task_model->log_activity($task_id, $user_id, 'commented', null, array(
+        $activity_id = $this->Task_model->log_activity($task_id, $user_id, 'commented', null, array(
             'detail' => $note,
             'comment' => mb_substr($note, 0, 2000),
         ));
+        history_attachment_save('tasks', $task_id, $activity_id, $picked);
+        history_spent_save('tasks', $activity_id, $spent);
         $this->load->helper('activity');
         log_activity('tasks', 'note', $task_id, mb_substr($note, 0, 120));
 

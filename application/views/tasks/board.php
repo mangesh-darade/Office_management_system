@@ -40,6 +40,15 @@ $priority_meta = array(
   'low' => array('label' => 'Low', 'class' => 'tb-priority-low'),
 );
 
+// Names and colours come from Settings > Statuses.
+foreach (module_status_records('tasks') as $row) {
+  $labels[$row->code] = $row->name;
+  if (!isset($status_meta[$row->code])) {
+    $status_meta[$row->code] = array('badge' => 'secondary', 'icon' => 'bi-circle');
+  }
+  $status_meta[$row->code]['color'] = module_status_color($row->code, 'tasks');
+}
+
 $total_tasks = isset($total_tasks) ? (int) $total_tasks : 0;
 $board_stats = isset($board_stats) ? $board_stats : array();
 $board_progress = isset($board_progress) ? (int) $board_progress : 0;

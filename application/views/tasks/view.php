@@ -169,13 +169,12 @@ $this->load->view('partials/header', array(
     <div class="task-view-status d-flex flex-wrap align-items-center gap-2 ms-auto">
       <?php if ($can_edit): ?>
       <div class="btn-group btn-group-sm" role="group" aria-label="Update status">
-        <button type="button" class="btn task-st-btn task-st-pending<?php echo $task_status === 'pending' ? ' active' : ''; ?>" onclick="updateTaskStatus('pending')">Pending</button>
-        <button type="button" class="btn task-st-btn task-st-progress<?php echo $task_status === 'in_progress' ? ' active' : ''; ?>" onclick="updateTaskStatus('in_progress')">In Progress</button>
-        <button type="button" class="btn task-st-btn task-st-done<?php echo $task_status === 'completed' ? ' active' : ''; ?>" onclick="updateTaskStatus('completed')">Complete</button>
-        <button type="button" class="btn task-st-btn task-st-blocked<?php echo $task_status === 'blocked' ? ' active' : ''; ?>" onclick="updateTaskStatus('blocked')">Blocked</button>
+        <?php foreach (module_status_codes('tasks') as $st): ?>
+        <button type="button" class="btn task-st-btn<?php echo $task_status === $st ? ' active' : ''; ?>" style="--st-c:<?php echo module_status_color($st, 'tasks'); ?>;--st-bg:<?php echo module_status_color($st, 'tasks'); ?>1a;" onclick="updateTaskStatus('<?php echo esc_view($st); ?>')"><?php echo esc_view(module_status_label($st, 'tasks')); ?></button>
+        <?php endforeach; ?>
       </div>
       <?php else: ?>
-      <span class="<?php echo esc_view($status_pill($task_status)); ?>"><?php echo esc_view(ucwords(str_replace('_', ' ', $task_status))); ?></span>
+      <?php echo module_status_badge($task_status, 'tasks'); ?>
       <?php endif; ?>
       <?php if ($task_priority !== ''): ?>
       <span class="small text-muted fw-semibold ms-2">Priority</span>
@@ -239,6 +238,13 @@ $this->load->view('partials/header', array(
               <?php $this->load->view('partials/reference_url_display', array('reference_url' => $task->reference_url, 'wrapper_class' => 'mb-0')); ?>
             </div>
           <?php endif; ?>
+          <?php if (!empty($task_files) && (has_module_access('my_works') || has_module_access('my_works_list'))): ?>
+            <div class="mt-2 pt-2 border-top small">
+              <?php foreach ($task_files as $file): ?>
+              <div><a href="<?php echo site_url('my-works/' . (int) $task->id . '/attachment/' . (int) $file->id . '/download'); ?>"><i class="bi bi-paperclip me-1"></i><?php echo esc_view($file->file_name, ENT_QUOTES, 'UTF-8'); ?></a></div>
+              <?php endforeach; ?>
+            </div>
+          <?php endif; ?>
           <?php if (property_exists($task, 'attachment_path') && !empty($task->attachment_path)): ?>
             <div class="mt-2 pt-2 border-top small">
               <a href="<?php echo base_url($task->attachment_path); ?>" target="_blank" rel="noopener">
@@ -292,9 +298,11 @@ $this->load->view('partials/header', array(
       <div class="card-body py-2 px-3">
         <?php if ($can_note): ?>
           <div class="small text-muted fw-semibold mb-1">Save note</div>
-          <form method="post" action="<?php echo site_url('tasks/add-comment/' . (int) $task->id); ?>" class="mb-3">
+          <form method="post" action="<?php echo site_url('tasks/add-comment/' . (int) $task->id); ?>" enctype="multipart/form-data" class="mb-3">
             <?php echo form_hidden($this->security->get_csrf_token_name(), $this->security->get_csrf_hash()); ?>
             <textarea name="note" id="taskHistoryNote" class="form-control form-control-sm mb-2" rows="2" placeholder="Add a note to history…"></textarea>
+            <input type="number" name="spent_hours" class="form-control form-control-sm mb-2" min="0" max="9999.99" step="0.01" placeholder="Spent hr (optional)" aria-label="Spent hours" style="max-width:12rem;">
+            <input type="file" name="attachments[]" class="form-control form-control-sm mb-2" multiple title="Optional. Up to 5 files, 5 MB each." accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,.txt,.zip">
             <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg me-1"></i>Save note</button>
           </form>
         <?php endif; ?>
@@ -303,6 +311,9 @@ $this->load->view('partials/header', array(
           <span class="text-muted small"><?php echo count($history); ?></span>
         </div>
         <?php
+          get_instance()->load->helper('history_attachment');
+          $this->load->helper('history_spent');
+          $spent_map = history_spent_map('tasks', $history);
           $oms_history_rows = array();
           foreach ($history as $h) {
               $who = ($h->user_name !== '') ? $h->user_name : 'System';
@@ -320,6 +331,8 @@ $this->load->view('partials/header', array(
                   'who' => $who,
                   'parts' => preg_split('/\s*;\s*/', $changed),
                   'text' => $changed,
+                  'spent' => history_spent_value($spent_map, $h),
+                  'files' => history_attachment_links('tasks', (int) $task->id, $h),
               );
           }
           $this->load->view('partials/history_table', array('history_rows' => $oms_history_rows));

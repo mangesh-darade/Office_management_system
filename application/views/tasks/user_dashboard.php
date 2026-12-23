@@ -204,14 +204,6 @@ if (!$embed) {
 <?php if (!$is_user_focused): ?>
   <?php if (!$embed || !empty($filter_users)): ?>
   <div class="project-dash-filters<?php echo !$embed ? ' project-dash-filters--with-toggle' : ''; ?>">
-    <?php if (!$embed): ?>
-    <div class="project-dash-complete-toggle" id="teamDashCompleteToggleWrap">
-      <div class="form-check form-switch mb-0">
-        <input class="form-check-input" type="checkbox" role="switch" id="teamDashCompleteToggle"<?php echo $complete_view_on ? ' checked' : ''; ?>>
-        <label class="form-check-label" for="teamDashCompleteToggle">Completed</label>
-      </div>
-    </div>
-    <?php endif; ?>
   <?php if (!empty($filter_users)): ?>
   <div class="project-dash-filter-fields">
     <form method="get" action="<?php echo site_url('tasks/my-dashboard'); ?>" class="project-dash-filter-form" id="teamDashFilterForm">
@@ -299,6 +291,14 @@ if (!$embed) {
     </form>
   </div>
   <?php endif; ?>
+    <?php if (!$embed): ?>
+    <div class="project-dash-complete-toggle" id="teamDashCompleteToggleWrap">
+      <div class="form-check form-switch mb-0">
+        <input class="form-check-input" type="checkbox" role="switch" id="teamDashCompleteToggle"<?php echo $complete_view_on ? ' checked' : ''; ?>>
+        <label class="form-check-label" for="teamDashCompleteToggle">Completed</label>
+      </div>
+    </div>
+    <?php endif; ?>
   </div>
   <?php endif; ?>
 
@@ -318,10 +318,6 @@ if (!$embed) {
     <div class="project-dash-stat">
       <div class="project-dash-stat-label">Requirements</div>
       <div class="project-dash-stat-value"><?php echo (int) (isset($type_counts['requirement']) ? $type_counts['requirement'] : 0); ?></div>
-    </div>
-    <div class="project-dash-stat">
-      <div class="project-dash-stat-label">Second Brain</div>
-      <div class="project-dash-stat-value"><?php echo (int) (isset($type_counts['my_work']) ? $type_counts['my_work'] : 0); ?></div>
     </div>
     <div class="project-dash-stat">
       <div class="project-dash-stat-label">Ad Hoc</div>
@@ -389,8 +385,8 @@ if (!$embed) {
       $is_full = !empty($options['full_width']);
       $show_client_project = isset($options['show_client_project']) ? !empty($options['show_client_project']) : $is_full;
       $show_created_at = isset($options['show_created_at']) ? !empty($options['show_created_at']) : $is_full;
-      $show_assign = $show_client_project && !empty($assign_users);
-      $show_act = !empty($complete_view_on);
+      $show_assign = false; // Assigned To column is hidden on request.
+      $show_act = $is_full || !empty($complete_view_on); // Spent Hr: always on the employee list.
       $allow_add = $can_add_task && !empty($options['allow_add']);
 
       if (empty($section_items) && !$allow_add) {
@@ -404,7 +400,7 @@ if (!$embed) {
           echo '</div>';
       }
 
-      echo '<table' . ($table_id !== '' ? ' id="' . esc_view($table_id, ENT_QUOTES, 'UTF-8') . '"' : '') . ' class="' . esc_view($table_class, ENT_QUOTES, 'UTF-8') . ' team-dash-items-table" data-can-add="' . ($allow_add ? '1' : '0') . '" data-show-client-project="' . ($show_client_project ? '1' : '0') . '" data-show-created-at="' . ($show_created_at ? '1' : '0') . '">';
+      echo '<table' . ($table_id !== '' ? ' id="' . esc_view($table_id, ENT_QUOTES, 'UTF-8') . '"' : '') . ' class="' . esc_view($table_class, ENT_QUOTES, 'UTF-8') . ' team-dash-items-table" data-can-add="' . ($allow_add ? '1' : '0') . '" data-show-client-project="' . ($show_client_project ? '1' : '0') . '" data-show-created-at="' . ($show_created_at ? '1' : '0') . '" data-show-act="' . ($show_act ? '1' : '0') . '">';
       echo '<thead><tr>';
       // Full: Client, Project, Task, Created By, Date, Created At, Est Hrs, Status
       if ($show_client_project) {
@@ -421,7 +417,7 @@ if (!$embed) {
       }
       echo '<th class="text-end team-col-est">Est Hrs</th>';
       if ($show_act) {
-          echo '<th class="text-end team-col-act">Act</th>';
+          echo '<th class="text-end team-col-act">Spent Hr</th>';
       }
       echo '<th class="text-start team-col-status">Status</th>';
       if ($show_assign) {
@@ -472,7 +468,7 @@ if (!$embed) {
           }
           $row_bg = $badge_color . ($is_full ? '08' : '14');
           ?>
-          <tr class="project-dash-task-row project-dash-task-row-<?php echo esc_view($item_status); ?>" style="--pd-row-status-color:<?php echo esc_view($badge_color, ENT_QUOTES, 'UTF-8'); ?>;background:<?php echo esc_view($row_bg, ENT_QUOTES, 'UTF-8'); ?>;">
+          <tr class="project-dash-task-row project-dash-task-row-<?php echo esc_view($item_status); ?>" data-est="<?php echo isset($item['estimate_hours']) ? (float) $item['estimate_hours'] : 0; ?>" data-act="<?php echo isset($item['actual_hours']) ? (float) $item['actual_hours'] : 0; ?>" data-date="<?php echo !empty($item['date']) && strtotime((string) $item['date']) ? date('Y-m-d', strtotime((string) $item['date'])) : ''; ?>" data-client="<?php echo esc_view($item_client, ENT_QUOTES, 'UTF-8'); ?>" data-project="<?php echo esc_view($item_project, ENT_QUOTES, 'UTF-8'); ?>" style="--pd-row-status-color:<?php echo esc_view($badge_color, ENT_QUOTES, 'UTF-8'); ?>;background:<?php echo esc_view($row_bg, ENT_QUOTES, 'UTF-8'); ?>;">
             <?php if ($show_client_project): ?>
             <td><span class="team-dash-client text-muted" title="<?php echo esc_view($item_client !== '' ? $item_client : '—', ENT_QUOTES, 'UTF-8'); ?>"><?php echo esc_view($item_client !== '' ? $item_client : '—'); ?></span></td>
             <td><span class="team-dash-project text-muted" title="<?php echo esc_view($item_project !== '' ? $item_project : '—', ENT_QUOTES, 'UTF-8'); ?>"><?php echo esc_view($item_project !== '' ? $item_project : '—'); ?></span></td>
@@ -496,7 +492,7 @@ if (!$embed) {
             <?php endif; ?>
             <td class="text-end text-nowrap project-dash-est" title="Estimate (hrs)"><?php echo esc_view($item_est); ?></td>
             <?php if ($show_act): ?>
-            <td class="text-end text-nowrap project-dash-act" title="Actual (hrs)"><?php echo esc_view($item_act); ?></td>
+            <td class="text-end text-nowrap project-dash-act" title="Spent (hrs)"><?php echo esc_view($item_act); ?></td>
             <?php endif; ?>
             <td>
               <select class="form-select form-select-sm project-dash-status-select"
@@ -539,7 +535,33 @@ if (!$embed) {
           </tr>
           <?php
       }
-      echo '</tbody></table>';
+      echo '</tbody>';
+      if ($is_full) {
+          // Totals of the listed items; rewritten by the filters.
+          $sum_est = 0;
+          $sum_act = 0;
+          foreach ($section_items as $item) {
+              $sum_est += isset($item['estimate_hours']) ? (float) $item['estimate_hours'] : 0;
+              $sum_act += isset($item['actual_hours']) ? (float) $item['actual_hours'] : 0;
+          }
+          echo '<tfoot class="table-light"><tr><th>Total</th>';
+          if ($show_client_project) {
+              echo '<th></th><th></th>';
+          }
+          if ($show_created_at) {
+              echo '<th></th><th></th><th></th>';
+          } else {
+              echo '<th></th>';
+          }
+          echo '<th class="text-end team-total-est">' . round($sum_est, 2) . '</th>';
+          echo '<th class="text-end team-total-act">' . round($sum_act, 2) . '</th>';
+          echo '<th></th>';
+          if ($show_assign) {
+              echo '<th></th>';
+          }
+          echo '</tr></tfoot>';
+      }
+      echo '</table>';
   };
   ?>
   <?php if ($is_user_focused && !empty($group_cards)): ?>
@@ -576,11 +598,57 @@ if (!$embed) {
           No items found for this employee.
         </div>
       <?php else: ?>
+        <?php
+          // Filter lists are made from the rows shown in this table.
+          $filter_statuses = array();
+          $filter_clients = array();
+          $filter_projects = array();
+          foreach ($items as $_it) {
+              $_code = isset($_it['status']) ? (string) $_it['status'] : '';
+              if ($_code !== '') {
+                  $filter_statuses[$_code] = !empty($_it['status_label']) ? (string) $_it['status_label'] : ucfirst(str_replace('_', ' ', $_code));
+              }
+              if (!empty($_it['client_name'])) {
+                  $filter_clients[trim((string) $_it['client_name'])] = trim((string) $_it['client_name']);
+              }
+              if (!empty($_it['project_name'])) {
+                  $filter_projects[trim((string) $_it['project_name'])] = trim((string) $_it['project_name']);
+              }
+          }
+          asort($filter_statuses);
+          natcasesort($filter_clients);
+          natcasesort($filter_projects);
+          $filter_lists = array(
+              'teamDashStatusFilter'  => array('All status', $filter_statuses),
+              'teamDashClientFilter'  => array('All clients', $filter_clients),
+              'teamDashProjectFilter' => array('All projects', $filter_projects),
+          );
+        ?>
+        <div class="d-flex flex-wrap align-items-center gap-2 px-2 py-2">
+          <?php foreach ($filter_lists as $filter_id => $filter_list): ?>
+          <select id="<?php echo $filter_id; ?>" autocomplete="off" class="form-select form-select-sm w-auto team-dash-row-filter" style="max-width:14rem;" aria-label="<?php echo esc_view($filter_list[0]); ?>">
+            <option value=""><?php echo esc_view($filter_list[0]); ?></option>
+            <?php foreach ($filter_list[1] as $value => $label): ?>
+            <option value="<?php echo esc_view((string) $value, ENT_QUOTES, 'UTF-8'); ?>"><?php echo esc_view($label); ?></option>
+            <?php endforeach; ?>
+          </select>
+          <?php endforeach; ?>
+          <select id="teamDashDateFilter" autocomplete="off" class="form-select form-select-sm w-auto" aria-label="Filter tasks by date">
+            <option value="">All dates</option>
+            <option value="<?php echo date('Y-m-d'); ?>">Today</option>
+            <option value="<?php echo date('Y-m-d', strtotime('-1 day')); ?>">Last day</option>
+          </select>
+          <label class="small text-muted mb-0" for="teamDashDateFrom">From</label>
+          <input type="date" id="teamDashDateFrom" autocomplete="off" class="form-control form-control-sm w-auto team-dash-row-filter">
+          <label class="small text-muted mb-0" for="teamDashDateTo">To</label>
+          <input type="date" id="teamDashDateTo" autocomplete="off" class="form-control form-control-sm w-auto team-dash-row-filter">
+        </div>
         <?php $render_team_dash_items_table($items, array(
           'table_id'            => 'unifiedEmployeeTasksTable',
           'table_class'         => 'table table-hover table-striped datatable sortable-table align-middle mb-0',
           'full_width'          => true,
           'allow_add'           => true,
+          'no_add_bar'          => true,
           'show_client_project' => true,
         )); ?>
       <?php endif; ?>
@@ -697,9 +765,7 @@ if (!$embed) {
   <td><span class="project-dash-date text-muted">—</span></td>
   <td class="text-muted team-dash-inline-created-cell" style="font-size:0.75rem;">—</td>
   <td class="text-end text-nowrap project-dash-est text-muted">—</td>
-  <?php if ($complete_view_on): ?>
   <td class="text-end text-nowrap project-dash-act text-muted">—</td>
-  <?php endif; ?>
   <td class="text-nowrap">
     <div class="d-flex align-items-center gap-1 justify-content-between">
       <span class="text-muted small team-dash-inline-hint">Auto-saves</span>
@@ -760,7 +826,6 @@ if (!$embed) {
   var csrfHash = <?php echo json_encode($this->security->get_csrf_hash()); ?>;
   var createUrl = <?php echo json_encode(site_url('tasks/ajax-dashboard-create-task')); ?>;
   var focusAssigneeId = <?php echo (int) $filter_user_id; ?>;
-  var showAct = <?php echo $complete_view_on ? 'true' : 'false'; ?>;
   var showClientProject = <?php echo !empty($show_client_project) ? 'true' : 'false'; ?>;
   var canAddTask = <?php echo $can_add_task ? 'true' : 'false'; ?>;
   <?php
@@ -875,7 +940,7 @@ if (!$embed) {
       html += '<td class="text-muted" style="font-size:0.75rem;">' + escapeHtml(createdAt) + '</td>';
     }
     html += '<td class="text-end text-nowrap project-dash-est">—</td>';
-    if (showAct) {
+    if ($table && $table.length && $table.attr('data-show-act') === '1') {
       html += '<td class="text-end text-nowrap project-dash-act">—</td>';
     }
     html += '<td><select class="form-select form-select-sm project-dash-status-select"';
@@ -893,6 +958,68 @@ if (!$embed) {
     });
     html += '</select></td></tr>';
     return html;
+  }
+
+  // Status / client / project / date filters. Other rows are taken out and DataTables is rebuilt,
+  // so it also works where the table has no search or has more than one page.
+  var teamDashHiddenRows = [];
+  // Today / Last day is a short way to fill From and To.
+  $(document).off('change.teamDashDate').on('change.teamDashDate', '#teamDashDateFilter', function () {
+    $('#teamDashDateFrom, #teamDashDateTo').val(this.value);
+    applyTeamDashFilters();
+  });
+  $(document).off('change.teamDashRow').on('change.teamDashRow', '.team-dash-row-filter', function () {
+    if (this.type === 'date') {
+      $('#teamDashDateFilter').val('');
+    }
+    applyTeamDashFilters();
+  });
+
+  function applyTeamDashFilters() {
+    var $table = $('#unifiedEmployeeTasksTable');
+    var status = $('#teamDashStatusFilter').val();
+    var client = $('#teamDashClientFilter').val();
+    var project = $('#teamDashProjectFilter').val();
+    var from = $('#teamDashDateFrom').val();
+    var to = $('#teamDashDateTo').val();
+    if (!$table.length) {
+      return;
+    }
+    destroyTeamDashDataTable($table);
+    var $body = $table.find('tbody');
+    $body.append(teamDashHiddenRows);
+    teamDashHiddenRows = [];
+    $body.find('tr[data-date]').each(function () {
+      var date = this.getAttribute('data-date');
+      var show = true;
+      if (status && $(this).find('.project-dash-status-select').val() !== status) {
+        show = false;
+      }
+      if (client && this.getAttribute('data-client') !== client) {
+        show = false;
+      }
+      if (project && this.getAttribute('data-project') !== project) {
+        show = false;
+      }
+      // Rows without a date are left out when a date is chosen.
+      if ((from && (!date || date < from)) || (to && (!date || date > to))) {
+        show = false;
+      }
+      if (!show) {
+        teamDashHiddenRows.push(this);
+        $(this).detach();
+      }
+    });
+    // Totals of the rows left in the table, taken before DataTables splits them into pages.
+    var est = 0;
+    var act = 0;
+    $body.find('tr[data-date]').each(function () {
+      est += parseFloat(this.getAttribute('data-est')) || 0;
+      act += parseFloat(this.getAttribute('data-act')) || 0;
+    });
+    $table.find('.team-total-est').text(Math.round(est * 100) / 100);
+    $table.find('.team-total-act').text(Math.round(act * 100) / 100);
+    initTeamDashDataTable($table);
   }
 
   function destroyTeamDashDataTable($table) {
@@ -984,6 +1111,9 @@ if (!$embed) {
         row.setAttribute('data-assignee-id', $col.attr('data-assignee-id') || '');
       } else if (focusAssigneeId > 0) {
         row.setAttribute('data-assignee-id', String(focusAssigneeId));
+      }
+      if ($table.attr('data-show-act') !== '1') {
+        $(row).find('.project-dash-act').remove();
       }
       $table.find('tbody').prepend(row);
       $(row).find('.team-dash-inline-title').focus();

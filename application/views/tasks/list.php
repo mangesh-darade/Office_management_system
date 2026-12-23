@@ -74,8 +74,8 @@ $this->load->view('partials/oms_page_head', array(
       <div class="col-6 col-sm-4 col-lg-2">
         <label class="form-label small text-muted mb-1">Status</label>
         <select name="status" class="form-select form-select-sm">
-          <?php foreach (array('', 'pending', 'in_progress', 'completed', 'blocked') as $st): ?>
-            <option value="<?php echo esc_view($st); ?>" <?php echo (isset($filter_status) && (string) $filter_status === (string) $st) ? 'selected' : ''; ?>><?php echo $st === '' ? 'All' : ucfirst(str_replace('_', ' ', $st)); ?></option>
+          <?php foreach (array_merge(array(''), module_status_codes('tasks')) as $st): ?>
+            <option value="<?php echo esc_view($st); ?>" <?php echo (isset($filter_status) && (string) $filter_status === (string) $st) ? 'selected' : ''; ?>><?php echo $st === '' ? 'All' : esc_view(module_status_label($st, 'tasks')); ?></option>
           <?php endforeach; ?>
         </select>
       </div>
@@ -196,7 +196,7 @@ $this->load->view('partials/oms_page_head', array(
               <td class="d-none d-lg-table-cell"><?php echo esc_view($assignee !== '' ? $assignee : '—'); ?></td>
               <?php endif; ?>
               <td data-order="<?php echo esc_view($task_status, ENT_QUOTES, 'UTF-8'); ?>">
-                <span class="badge bg-<?php echo esc_view($task_status_badge_class); ?>"><?php echo esc_view(ucfirst(str_replace('_', ' ', $task_status))); ?></span>
+                <?php echo module_status_badge($task_status, 'tasks'); ?>
               </td>
               <td data-order="<?php echo $task_priority_sort; ?>">
                 <span class="badge bg-<?php echo esc_view($task_priority_badge_class); ?>"><?php echo esc_view(ucfirst($task_priority !== '' ? $task_priority : 'medium')); ?></span>

@@ -7,21 +7,6 @@
   </div>
 </div>
 
-<!-- Project Create Modal -->
-<div class="modal fade" id="projectModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-lg modal-dialog-scrollable">
-    <div class="modal-content">
-      <div class="modal-header">
-        <h5 class="modal-title">Create Project</h5>
-        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-      </div>
-      <div class="modal-body p-0">
-        <iframe id="projectModalFrame" src="" style="border:0;width:100%;height:500px;"></iframe>
-      </div>
-    </div>
-  </div>
-</div>
-
 <div class="card shadow-soft oms-form-card">
   <div class="card-body">
     <form method="post" enctype="multipart/form-data" action="<?php echo $action === 'edit' ? site_url('tasks/'.$task->id.'/edit') : site_url('tasks/create'); ?>" data-validate="true">
@@ -350,22 +335,6 @@
     }
   });
 
-  // Project Modal Functions
-  function closeProjectModal(){
-    var frame = document.getElementById('projectModalFrame');
-    if (frame){ frame.src = 'about:blank'; }
-    var modalEl = document.getElementById('projectModal');
-    if (modalEl){
-      if (window.bootstrap && window.bootstrap.Modal){
-        var m = window.bootstrap.Modal.getOrCreateInstance(modalEl);
-        m.hide();
-      } else {
-        modalEl.style.display = 'none';
-      }
-    }
-  }
-  window.closeProjectModal = closeProjectModal;
-
    // Called from embedded project create popup when a project is created
    window.onProjectCreated = function(id, name){
      var $select = $('#project-select');
@@ -393,7 +362,6 @@
        updateProjectCount();
      }
      
-     closeProjectModal();
    };
 
   // Add Project Button Click Handler
@@ -402,19 +370,8 @@
     if (!btn) return;
     btn.addEventListener('click', function(ev){
       ev.preventDefault();
-      var frame = document.getElementById('projectModalFrame');
-      if (frame) {
-        frame.src = '<?php echo site_url('projects/create'); ?>?embed=1';
-      }
-      var modalEl = document.getElementById('projectModal');
-      if (modalEl) {
-        if (window.bootstrap && window.bootstrap.Modal) {
-          var m = window.bootstrap.Modal.getOrCreateInstance(modalEl);
-          m.show();
-        } else {
-          modalEl.style.display = 'block';
-        }
-      }
+      // Own page in a new tab, so what is typed here is not lost.
+      window.open('<?php echo site_url('projects/create'); ?>?embed=1', '_blank');
     });
   })();
 

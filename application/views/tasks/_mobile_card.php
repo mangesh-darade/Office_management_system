@@ -23,7 +23,7 @@ $project_label = isset($t->project_name) && $t->project_name !== '' ? $t->projec
     <div class="min-w-0 flex-grow-1">
       <div class="d-flex align-items-center gap-2 mb-1">
         <span class="badge bg-light text-muted border">#<?php echo (int) $t->id; ?></span>
-        <span class="badge bg-<?php echo esc_view($task_status_badge_class); ?>"><?php echo esc_view(ucfirst(str_replace('_', ' ', $task_status))); ?></span>
+        <?php echo module_status_badge($task_status, 'tasks'); ?>
       </div>
       <a href="<?php echo site_url('tasks/' . (int) $t->id); ?>" class="oms-mobile-card-title text-decoration-none d-block"><?php echo esc_view($t->title); ?></a>
     </div>
