@@ -875,6 +875,7 @@ class Clients extends CI_Controller {
                 'client' => $c,
                 'history' => $this->clients->list_history($id, $history_filters),
                 'history_filters' => $history_filters,
+                'documents' => $this->clients->list_history($id),
                 'history_users' => $this->_client_history_users($id),
                 'assignable_users' => $this->_load_assignable_users(),
                 'can_manage_tasks' => function_exists('has_module_access')
@@ -910,7 +911,7 @@ class Clients extends CI_Controller {
         if ($tab !== '') {
             $q['tab'] = $tab;
         }
-        foreach (array('popup', 'embed', 'parent_tab') as $k) {
+        foreach (array('embed', 'parent_tab') as $k) {
             $v = $this->input->post_get($k);
             if ($v !== null && $v !== '') {
                 $q[$k] = $v;
@@ -948,6 +949,12 @@ class Clients extends CI_Controller {
         $note_plain = trim(preg_replace('/\s+/u', ' ', strip_tags($note)));
 
         $attachments = $this->_upload_client_history_attachments($id);
+        $this->load->helper('history_spent');
+        $spent = history_spent_posted();
+        if ($note_plain === '' && $spent !== null) {
+            $note = sanitize_html_output('<p>Spent ' . $spent . ' hr</p>');
+            $note_plain = trim(strip_tags($note));
+        }
         if ($note_plain === '' && empty($attachments)) {
             $this->session->set_flashdata('error', 'Add a note or attachment.');
             redirect($this->_view_url($id, 'history'));
@@ -971,7 +978,8 @@ class Clients extends CI_Controller {
             $payload['attachments'] = $attachments;
         }
 
-        $this->clients->log_activity($id, $uid, 'note', null, $payload);
+        $activity_id = $this->clients->log_activity($id, $uid, 'note', null, $payload);
+        history_spent_save('clients', $activity_id, $spent);
         $this->load->helper('activity');
         $label = '';
         if (!empty($client->client_code)) {
@@ -994,6 +1002,10 @@ class Clients extends CI_Controller {
         $client_id = (int) $client_id;
         $activity_id = (int) $activity_id;
         $index = (int) $index;
+        if (!$this->clients->get_client($client_id)) {
+            show_404();
+            return;
+        }
         $att = $this->clients->get_history_attachment($client_id, $activity_id, $index);
         if (!$att) {
             show_404();
@@ -1026,9 +1038,17 @@ class Clients extends CI_Controller {
         $tmp = $_FILES['attachments']['tmp_name'];
         $errors = $_FILES['attachments']['error'];
         $sizes = $_FILES['attachments']['size'];
-        $dir = FCPATH . 'uploads/clients/history/' . $client_id . '/';
+        // "received" = document from the client, "provided" = document given by us.
+        $doc_type = $this->input->post('doc_type') === 'provided' ? 'provided' : 'received';
+        $folder = 'uploads/clients/history/' . $client_id . '/' . $doc_type . '/';
+        $dir = FCPATH . $folder;
         if (!is_dir($dir)) {
             @mkdir($dir, 0755, true);
+        }
+        // Files are served only through the history-attachment route, never by direct URL.
+        $guard = FCPATH . 'uploads/clients/history/.htaccess';
+        if (!is_file($guard)) {
+            file_put_contents($guard, "Require all denied\n");
         }
         $allowed_ext = array('jpg', 'jpeg', 'png', 'gif', 'webp', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'txt', 'zip');
         $out = array();
@@ -1051,7 +1071,7 @@ class Clients extends CI_Controller {
                 continue;
             }
             $out[] = array(
-                'path' => 'uploads/clients/history/' . $client_id . '/' . $safe,
+                'path' => $folder . $safe,
                 'original_name' => $orig,
                 'size' => (int) $sizes[$i],
             );
@@ -1127,6 +1147,11 @@ class Clients extends CI_Controller {
             if (schema_table_has_column($this->db, 'requirements', 'assigned_to')) {
                 $sel[] = 'r.assigned_to';
             }
+            foreach (array('estimate_hours', 'actual_hours') as $col) {
+                if (schema_table_has_column($this->db, 'requirements', $col)) {
+                    $sel[] = 'r.' . $col;
+                }
+            }
             $this->db->select(implode(',', $sel));
             $this->db->from('requirements r');
             data_scope_apply_owner_or_assignee($this->db, array('r.created_by', 'r.assigned_to', 'r.owner_id'), array(array('requirement_assignees', 'requirement_id', 'r.id')));
@@ -1197,6 +1222,9 @@ class Clients extends CI_Controller {
             if (schema_table_has_column($this->db, 'tasks', 'estimate_hours')) {
                 $sel[] = 't.estimate_hours';
             }
+            if (schema_table_has_column($this->db, 'tasks', 'actual_hours')) {
+                $sel[] = 't.actual_hours';
+            }
             if (schema_table_has_column($this->db, 'tasks', 'assigned_to')) {
                 $sel[] = 't.assigned_to';
             }
@@ -1240,6 +1268,11 @@ class Clients extends CI_Controller {
             }
             if (schema_table_has_column($this->db, 'project_defects', 'assigned_to')) {
                 $sel[] = 'd.assigned_to';
+            }
+            foreach (array('estimate_hours', 'actual_hours') as $col) {
+                if (schema_table_has_column($this->db, 'project_defects', $col)) {
+                    $sel[] = 'd.' . $col;
+                }
             }
             $this->db->select(implode(',', $sel));
             $this->db->from('project_defects d');
@@ -1905,16 +1938,27 @@ class Clients extends CI_Controller {
         $assigned_to = ($assigned_raw !== '' && $assigned_raw !== null) ? (int) $assigned_raw : null;
         $project_raw = $this->input->post('project_id');
         $project_id = ($project_raw !== '' && $project_raw !== null) ? (int) $project_raw : 0;
-        $estimate_hours = array_key_exists('estimate_hours', $_POST) ? $this->input->post('estimate_hours') : null;
+        // Estimate / spent hours; only the posted ones are saved. Empty box clears the value.
+        $hours = array();
+        foreach (array('estimate_hours', 'actual_hours') as $col) {
+            if (!array_key_exists($col, $_POST)) {
+                continue;
+            }
+            $value = estimate_hours_parse($this->input->post($col));
+            if ($value === false) {
+                return $this->_inline_json(false, array(), 'Hours must be a number between 0 and 9999.99.', 400);
+            }
+            $hours[$col] = $value;
+        }
 
         if ($type === 'task') {
-            return $this->_inline_save_task($client_id, $item_id, $title, $status, $priority, $assigned_to, $project_id, $estimate_hours);
+            return $this->_inline_save_task($client_id, $item_id, $title, $status, $priority, $assigned_to, $project_id, $hours);
         }
         if ($type === 'requirement') {
-            return $this->_inline_save_requirement($client_id, $item_id, $title, $status, $priority, $assigned_to, $project_id);
+            return $this->_inline_save_requirement($client_id, $item_id, $title, $status, $priority, $assigned_to, $project_id, $hours);
         }
         if ($type === 'defect') {
-            return $this->_inline_save_defect($client_id, $item_id, $title, $status, $priority, $assigned_to, $project_id);
+            return $this->_inline_save_defect($client_id, $item_id, $title, $status, $priority, $assigned_to, $project_id, $hours);
         }
 
         return $this->_inline_json(false, array(), 'Invalid type', 400);
@@ -2165,9 +2209,9 @@ class Clients extends CI_Controller {
         return $this->_inline_json(true, array('id' => $item_id));
     }
 
-    private function _inline_save_task($client_id, $item_id, $title, $status, $priority, $assigned_to, $project_id, $estimate_hours = null)
+    private function _inline_save_task($client_id, $item_id, $title, $status, $priority, $assigned_to, $project_id, array $hours = array())
     {
-        $allowed_status = array('pending', 'in_progress', 'completed', 'blocked');
+        $allowed_status = module_status_codes('tasks');
         $allowed_priority = array('low', 'medium', 'high', 'urgent');
         if ($status === '' || !in_array($status, $allowed_status, true)) {
             $status = 'pending';
@@ -2176,16 +2220,8 @@ class Clients extends CI_Controller {
             $priority = 'medium';
         }
 
-        $est = null;
-        $est_provided = ($estimate_hours !== null);
         $task_fields = $this->db->list_fields('tasks');
-        $has_estimate = in_array('estimate_hours', $task_fields, true);
-        if ($est_provided && $has_estimate) {
-            $est = estimate_hours_parse($estimate_hours);
-            if ($est === false) {
-                return $this->_inline_json(false, array(), 'Estimate (hrs) must be a number between 0 and 9999.99.', 400);
-            }
-        }
+        $hours = array_intersect_key($hours, array_flip($task_fields));
 
         if ($item_id > 0) {
             if (!has_module_access('tasks_edit') && !has_module_access('tasks')) {
@@ -2206,9 +2242,7 @@ class Clients extends CI_Controller {
             if (in_array('priority', $task_fields, true)) {
                 $update['priority'] = $priority;
             }
-            if ($est_provided && $has_estimate) {
-                $update['estimate_hours'] = $est;
-            }
+            $update = array_merge($update, $hours);
             if ($project_id > 0) {
                 if (!$this->_project_belongs_to_client($project_id, $client_id)) {
                     return $this->_inline_json(false, array(), 'Invalid project', 400);
@@ -2240,21 +2274,20 @@ class Clients extends CI_Controller {
         if (in_array('priority', $task_fields, true)) {
             $insert['priority'] = $priority;
         }
-        if ($est_provided && $has_estimate) {
-            $insert['estimate_hours'] = $est;
-        }
+        $insert = array_merge($insert, $hours);
         $this->db->insert('tasks', $insert);
         $new_id = (int) $this->db->insert_id();
         return $this->_inline_json(true, array('id' => $new_id, 'project_id' => $project_id));
     }
 
-    private function _inline_save_requirement($client_id, $item_id, $title, $status, $priority, $assigned_to, $project_id)
+    private function _inline_save_requirement($client_id, $item_id, $title, $status, $priority, $assigned_to, $project_id, array $hours = array())
     {
         if (!$this->db->table_exists('requirements')) {
             return $this->_inline_json(false, array(), 'Requirements module unavailable', 400);
         }
 
-        $allowed_status = array('received', 'under_review', 'approved', 'in_progress', 'completed', 'on_hold', 'rejected', 'cancelled');
+        $hours = array_intersect_key($hours, array_flip($this->db->list_fields('requirements')));
+        $allowed_status = module_status_codes('requirements');
         $allowed_priority = array('low', 'medium', 'high', 'critical');
         if ($status === '' || !in_array($status, $allowed_status, true)) {
             $status = 'received';
@@ -2295,7 +2328,7 @@ class Clients extends CI_Controller {
             if (schema_table_has_column($this->db, 'requirements', 'project_id')) {
                 $update['project_id'] = $resolved_project_id;
             }
-            $this->db->where('id', $item_id)->update('requirements', $update);
+            $this->db->where('id', $item_id)->update('requirements', array_merge($update, $hours));
             return $this->_inline_json(true, array(
                 'id' => $item_id,
                 'req_number' => $req->req_number,
@@ -2331,7 +2364,7 @@ class Clients extends CI_Controller {
         if (schema_table_has_column($this->db, 'requirements', 'project_id')) {
             $insert['project_id'] = $resolved_project_id;
         }
-        $this->db->insert('requirements', $insert);
+        $this->db->insert('requirements', array_merge($insert, $hours));
         $new_id = (int) $this->db->insert_id();
 
         if ($this->db->table_exists('requirement_versions')) {
@@ -2358,13 +2391,14 @@ class Clients extends CI_Controller {
         ));
     }
 
-    private function _inline_save_defect($client_id, $item_id, $title, $status, $priority, $assigned_to, $project_id)
+    private function _inline_save_defect($client_id, $item_id, $title, $status, $priority, $assigned_to, $project_id, array $hours = array())
     {
         if (!$this->db->table_exists('project_defects')) {
             return $this->_inline_json(false, array(), 'Defects module unavailable', 400);
         }
 
-        $allowed_status = array('open', 'in_progress', 'fixed', 'verified', 'closed', 'rejected');
+        $hours = array_intersect_key($hours, array_flip($this->db->list_fields('project_defects')));
+        $allowed_status = module_status_codes('defects');
         $allowed_priority = array('low', 'medium', 'high', 'critical');
         if ($status === '' || !in_array($status, $allowed_status, true)) {
             $status = 'open';
@@ -2401,7 +2435,7 @@ class Clients extends CI_Controller {
                 }
                 $save['project_id'] = $project_id;
             }
-            $this->project_defects->save_defect($save, $item_id);
+            $this->project_defects->save_defect(array_merge($save, $hours), $item_id);
             if ($assigned_to && (int) $assigned_to !== $old_assignee) {
                 defect_notify_assignee($item_id, (int) $assigned_to, $title, $uid);
             }
@@ -2424,7 +2458,7 @@ class Clients extends CI_Controller {
 
         $uid = (int) $this->session->userdata('user_id');
         $defect_number = $this->project_defects->next_defect_number();
-        $new_id = $this->project_defects->save_defect(array(
+        $new_id = $this->project_defects->save_defect(array_merge($hours, array(
             'defect_number' => $defect_number,
             'project_id' => $project_id,
             'title' => $title,
@@ -2434,7 +2468,7 @@ class Clients extends CI_Controller {
             'status' => $status,
             'reported_by' => $uid,
             'assigned_to' => $assigned_to,
-        ));
+        )));
         $this->project_defects->log_activity($new_id, $uid, 'created', 'Created from client tab');
         if ($assigned_to) {
             defect_notify_assignee($new_id, (int) $assigned_to, $title, $uid);

@@ -63,14 +63,34 @@ $action_label = function ($action) {
 };
 
 $active_tab = trim((string) $this->input->get('tab'));
-$allowed_tabs = array('overview', 'requirements', 'tasks', 'defects', 'history');
+$allowed_tabs = array('overview', 'projects', 'requirements', 'tasks', 'defects', 'history', 'documents');
 if ($active_tab === '' || !in_array($active_tab, $allowed_tabs, true)) {
     $active_tab = 'overview';
 }
 
-$task_statuses = array('pending', 'in_progress', 'completed', 'blocked');
-$req_statuses = array('received', 'under_review', 'approved', 'in_progress', 'completed', 'on_hold', 'rejected', 'cancelled');
-$defect_statuses = array('open', 'in_progress', 'fixed', 'verified', 'closed', 'rejected');
+$task_statuses = module_status_codes('tasks');
+$req_statuses = module_status_codes('requirements');
+$defect_statuses = module_status_codes('defects');
+if (!function_exists('estimate_hours_display')) {
+    get_instance()->load->helper('estimate_hours');
+}
+// Hours cell: input when the row can be edited, plain text otherwise.
+$client_hours_cell = function ($value, $class, $title, $can_edit) {
+    $has = $value !== null && $value !== '';
+    if (!$can_edit) {
+        return '<span class="small text-muted">' . esc_view(estimate_hours_row($has ? $value : null)) . '</span>';
+    }
+    return '<input type="number" class="form-control form-control-sm ' . $class . ' text-end" min="0" max="9999.99" step="0.01" placeholder="—" title="' . $title . '" value="' . esc_view($has ? estimate_hours_display($value) : '', ENT_QUOTES, 'UTF-8') . '">';
+};
+$project_hours = array();
+foreach (array_merge($tasks, $requirements, $defects) as $item) {
+    $pid = !empty($item->project_id) ? (int) $item->project_id : 0;
+    if (!isset($project_hours[$pid])) {
+        $project_hours[$pid] = array('est' => 0, 'act' => 0);
+    }
+    $project_hours[$pid]['est'] += isset($item->estimate_hours) ? (float) $item->estimate_hours : 0;
+    $project_hours[$pid]['act'] += isset($item->actual_hours) ? (float) $item->actual_hours : 0;
+}
 $task_priorities = array('low', 'medium', 'high', 'urgent');
 $defect_priorities = array('low', 'medium', 'high', 'critical');
 $req_priorities = array('low', 'medium', 'high', 'critical');
@@ -123,17 +143,6 @@ $has_client_projects = !empty($projects);
 $can_add_project = function_exists('has_module_access') && (has_module_access('projects_add') || has_module_access('projects'));
 $create_project_url = site_url('projects/create?client_id=' . $client_id);
 
-$status_class = 'secondary';
-$st_lower = strtolower($client_status);
-if ($st_lower === 'active') {
-    $status_class = 'primary';
-} elseif ($st_lower === 'prospect') {
-    $status_class = 'info';
-} elseif ($st_lower === 'inactive') {
-    $status_class = 'secondary';
-} elseif ($st_lower === 'blocked') {
-    $status_class = 'danger';
-}
 ?>
 
 <style>
@@ -179,7 +188,7 @@ if ($st_lower === 'active') {
       <?php if ($client_version_label !== ''): ?>
       <span class="badge text-bg-light border"><?php echo esc_view($client_version_label); ?></span>
       <?php endif; ?>
-      <span class="badge bg-<?php echo esc_view($status_class); ?>"><?php echo esc_view(ucfirst($client_status)); ?></span>
+      <?php echo module_status_badge($client_status, 'clients'); ?>
     </div>
     <div class="client-detail-actions">
       <?php if ($can_edit): ?>
@@ -199,6 +208,9 @@ if ($st_lower === 'active') {
       <button class="nav-link<?php echo $active_tab === 'overview' ? ' active' : ''; ?>" id="overview-tab" data-bs-toggle="tab" data-bs-target="#overview" type="button" role="tab" aria-controls="overview" aria-selected="<?php echo $active_tab === 'overview' ? 'true' : 'false'; ?>"><i class="bi bi-info-circle me-1"></i>Overview</button>
     </li>
     <li class="nav-item" role="presentation">
+      <button class="nav-link<?php echo $active_tab === 'projects' ? ' active' : ''; ?>" id="projects-tab" data-bs-toggle="tab" data-bs-target="#projects" type="button" role="tab" aria-controls="projects" aria-selected="<?php echo $active_tab === 'projects' ? 'true' : 'false'; ?>"><i class="bi bi-kanban me-1"></i>Projects <span class="badge rounded-pill bg-light text-dark border ms-1"><?php echo count($projects); ?></span></button>
+    </li>
+    <li class="nav-item" role="presentation">
       <button class="nav-link<?php echo $active_tab === 'tasks' ? ' active' : ''; ?>" id="tasks-tab" data-bs-toggle="tab" data-bs-target="#tasks" type="button" role="tab" aria-controls="tasks" aria-selected="<?php echo $active_tab === 'tasks' ? 'true' : 'false'; ?>"><i class="bi bi-list-check me-1"></i>Tasks <span class="badge rounded-pill bg-light text-dark border ms-1" id="clientBadgeTasks"><?php echo count($tasks); ?></span></button>
     </li>
     <li class="nav-item" role="presentation">
@@ -209,6 +221,9 @@ if ($st_lower === 'active') {
     </li>
     <li class="nav-item" role="presentation">
       <button class="nav-link<?php echo $active_tab === 'history' ? ' active' : ''; ?>" id="history-tab" data-bs-toggle="tab" data-bs-target="#history" type="button" role="tab" aria-controls="history" aria-selected="<?php echo $active_tab === 'history' ? 'true' : 'false'; ?>"><i class="bi bi-clock-history me-1"></i>History <span class="badge rounded-pill bg-light text-dark border ms-1" id="clientBadgeHistory"><?php echo count($history); ?></span></button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link<?php echo $active_tab === 'documents' ? ' active' : ''; ?>" id="documents-tab" data-bs-toggle="tab" data-bs-target="#documents" type="button" role="tab" aria-controls="documents" aria-selected="<?php echo $active_tab === 'documents' ? 'true' : 'false'; ?>"><i class="bi bi-folder2-open me-1"></i>Documents</button>
     </li>
   </ul>
 
@@ -307,7 +322,7 @@ if ($st_lower === 'active') {
                 </div>
                 <?php endif; ?>
                 <div class="client-detail-dl-item">
-                  <span class="client-detail-dl-label">Onboarded</span>
+                  <span class="client-detail-dl-label">Go live Date</span>
                   <span class="client-detail-dl-value"><?php echo esc_view(isset($client->onboarding_date) ? $client->onboarding_date : ''); ?></span>
                 </div>
                 <?php if (!empty($client->logo)): ?>
@@ -352,6 +367,56 @@ if ($st_lower === 'active') {
       </div>
     </div>
 
+    <!-- Projects -->
+    <div class="tab-pane fade<?php echo $active_tab === 'projects' ? ' show active' : ''; ?>" id="projects" role="tabpanel" aria-labelledby="projects-tab">
+      <div class="card shadow-sm border-0 client-detail-panel project-detail-panel">
+        <div class="card-header bg-white py-2 px-3 d-flex justify-content-between align-items-center">
+          <h6 class="mb-0 small fw-semibold text-uppercase text-muted">Projects</h6>
+          <?php if ($can_add_project): ?>
+          <a class="btn btn-sm btn-outline-primary py-0 px-2" href="<?php echo esc_view($create_project_url); ?>" title="Add project"><i class="bi bi-plus-lg"></i></a>
+          <?php endif; ?>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-sm table-hover align-middle mb-0 small">
+            <thead class="table-light">
+              <tr><th>Project</th><th>Status</th><th>Start Date</th><th>End Date</th><th class="text-end">Est.hr</th><th class="text-end">Spent.hr</th><th></th></tr>
+            </thead>
+            <tbody>
+              <?php if (empty($projects)): ?>
+              <tr><td colspan="7" class="text-center py-3 text-muted">No projects for this client.</td></tr>
+              <?php else: foreach ($projects as $p): ?>
+              <?php $p_hours = isset($project_hours[(int) $p->id]) ? $project_hours[(int) $p->id] : array('est' => 0, 'act' => 0); ?>
+              <tr>
+                <td><?php echo esc_view($p->name); ?></td>
+                <td><?php echo !empty($p->status) ? module_status_badge((string) $p->status, 'projects') : '—'; ?></td>
+                <td class="text-nowrap"><?php echo esc_view(!empty($p->start_date) ? $p->start_date : '—'); ?></td>
+                <td class="text-nowrap"><?php echo esc_view(!empty($p->end_date) ? $p->end_date : '—'); ?></td>
+                <td class="text-end"><?php echo round($p_hours['est'], 2); ?></td>
+                <td class="text-end"><?php echo round($p_hours['act'], 2); ?></td>
+                <td class="text-end"><a href="<?php echo site_url('projects/' . (int) $p->id); ?>" class="btn btn-sm btn-light" title="View"><i class="bi bi-box-arrow-up-right"></i></a></td>
+              </tr>
+              <?php endforeach; endif; ?>
+            </tbody>
+            <?php if (!empty($projects)): ?>
+            <?php
+              $sum_est = 0;
+              $sum_act = 0;
+              foreach ($projects as $p) {
+                  if (isset($project_hours[(int) $p->id])) {
+                      $sum_est += $project_hours[(int) $p->id]['est'];
+                      $sum_act += $project_hours[(int) $p->id]['act'];
+                  }
+              }
+            ?>
+            <tfoot class="table-light">
+              <tr><th>Total</th><th></th><th></th><th></th><th class="text-end"><?php echo round($sum_est, 2); ?></th><th class="text-end"><?php echo round($sum_act, 2); ?></th><th></th></tr>
+            </tfoot>
+            <?php endif; ?>
+          </table>
+        </div>
+      </div>
+    </div>
+
     <!-- Requirements -->
     <div class="tab-pane fade<?php echo $active_tab === 'requirements' ? ' show active' : ''; ?>" id="requirements" role="tabpanel" aria-labelledby="requirements-tab">
       <div class="card shadow-sm border-0 client-detail-panel project-detail-panel">
@@ -372,12 +437,14 @@ if ($st_lower === 'active') {
                 <th width="15%">Status</th>
                 <th width="13%">Priority</th>
                 <th width="16%">Assignee</th>
+                <th class="text-end" width="8%">Est.hr</th>
+                <th class="text-end" width="8%">Spent.hr</th>
                 <th width="8%"></th>
               </tr>
             </thead>
             <tbody>
               <?php if (empty($requirements) && !$can_manage_requirements): ?>
-              <tr class="project-inline-empty"><td colspan="6" class="text-center py-3 text-muted small">No requirements for this client.</td></tr>
+              <tr class="project-inline-empty"><td colspan="8" class="text-center py-3 text-muted small">No requirements for this client.</td></tr>
               <?php else: foreach ($requirements as $r): ?>
               <?php
                 $r_status = isset($r->status) ? (string) $r->status : 'received';
@@ -409,11 +476,11 @@ if ($st_lower === 'active') {
                   <?php if ($can_manage_requirements): ?>
                   <select class="form-select form-select-sm project-inline-status">
                     <?php foreach ($req_statuses as $st): ?>
-                    <option value="<?php echo esc_view($st); ?>" <?php echo $r_status === $st ? 'selected' : ''; ?>><?php echo ucfirst(str_replace('_', ' ', $st)); ?></option>
+                    <option value="<?php echo esc_view($st); ?>" <?php echo $r_status === $st ? 'selected' : ''; ?>><?php echo esc_view(module_status_label($st, 'requirements')); ?></option>
                     <?php endforeach; ?>
                   </select>
                   <?php else: ?>
-                  <span class="badge bg-secondary"><?php echo esc_view($r_status); ?></span>
+                  <?php echo module_status_badge($r_status, 'requirements'); ?>
                   <?php endif; ?>
                 </td>
                 <td>
@@ -439,6 +506,8 @@ if ($st_lower === 'active') {
                   <span class="small"><?php echo esc_view($assignee_label($r)); ?></span>
                   <?php endif; ?>
                 </td>
+                <td class="text-end text-nowrap"><?php echo $client_hours_cell(isset($r->estimate_hours) ? $r->estimate_hours : null, 'project-inline-estimate', 'Estimate (hrs)', $can_manage_requirements); ?></td>
+                <td class="text-end text-nowrap"><?php echo $client_hours_cell(isset($r->actual_hours) ? $r->actual_hours : null, 'project-inline-actual', 'Spent (hrs)', $can_manage_requirements); ?></td>
                 <td class="text-end text-nowrap">
                   <span class="project-inline-state text-muted small me-1"></span>
                   <a href="<?php echo site_url('requirements/view/' . (int) $r->id); ?>" class="btn btn-sm btn-light" title="View"><i class="bi bi-box-arrow-up-right"></i></a>
@@ -478,14 +547,15 @@ if ($st_lower === 'active') {
                 <th width="12%">Priority</th>
                 <th width="14%">Assignee</th>
                 <th class="text-end" width="9%">Est.hr</th>
+                <th class="text-end" width="9%">Spent.hr</th>
                 <th width="10%"></th>
               </tr>
             </thead>
             <tbody>
               <?php if (empty($tasks) && !$can_manage_tasks): ?>
-              <tr class="project-inline-empty"><td colspan="7" class="text-center py-3 text-muted small">No tasks linked via this client’s projects or requirements.</td></tr>
+              <tr class="project-inline-empty"><td colspan="8" class="text-center py-3 text-muted small">No tasks linked via this client’s projects or requirements.</td></tr>
               <?php elseif (empty($tasks) && !$has_client_projects): ?>
-              <tr class="project-inline-empty"><td colspan="7" class="text-center py-3 text-muted small">No project linked yet. Click <strong>Add</strong> after creating a project, or use <strong>New Project</strong>.</td></tr>
+              <tr class="project-inline-empty"><td colspan="8" class="text-center py-3 text-muted small">No project linked yet. Click <strong>Add</strong> after creating a project, or use <strong>New Project</strong>.</td></tr>
               <?php else: foreach ($tasks as $t): ?>
               <?php
                 $t_priority = isset($t->priority) ? (string) $t->priority : 'medium';
@@ -524,11 +594,11 @@ if ($st_lower === 'active') {
                   <?php if ($can_manage_tasks): ?>
                   <select class="form-select form-select-sm project-inline-status">
                     <?php foreach ($task_statuses as $st): ?>
-                    <option value="<?php echo esc_view($st); ?>" <?php echo $t_status === $st ? 'selected' : ''; ?>><?php echo ucfirst(str_replace('_', ' ', $st)); ?></option>
+                    <option value="<?php echo esc_view($st); ?>" <?php echo $t_status === $st ? 'selected' : ''; ?>><?php echo esc_view(module_status_label($st, 'tasks')); ?></option>
                     <?php endforeach; ?>
                   </select>
                   <?php else: ?>
-                  <span class="badge bg-secondary"><?php echo esc_view(ucfirst(str_replace('_', ' ', $t_status))); ?></span>
+                  <?php echo module_status_badge($t_status, 'tasks'); ?>
                   <?php endif; ?>
                 </td>
                 <td>
@@ -561,6 +631,7 @@ if ($st_lower === 'active') {
                   <span class="small text-muted"><?php echo esc_view($t_est_row); ?></span>
                   <?php endif; ?>
                 </td>
+                <td class="text-end text-nowrap"><?php echo $client_hours_cell(isset($t->actual_hours) ? $t->actual_hours : null, 'project-inline-actual', 'Spent (hrs)', $can_manage_tasks); ?></td>
                 <td class="text-end text-nowrap">
                   <span class="project-inline-state text-muted small me-1"></span>
                   <a href="<?php echo site_url('tasks/' . (int) $t->id); ?>" class="btn btn-sm btn-light" title="View"><i class="bi bi-box-arrow-up-right"></i></a>
@@ -599,14 +670,16 @@ if ($st_lower === 'active') {
                 <th width="15%">Status</th>
                 <th width="13%">Priority</th>
                 <th width="16%">Assignee</th>
+                <th class="text-end" width="8%">Est.hr</th>
+                <th class="text-end" width="8%">Spent.hr</th>
                 <th width="8%"></th>
               </tr>
             </thead>
             <tbody>
               <?php if (empty($defects) && !$can_manage_defects): ?>
-              <tr class="project-inline-empty"><td colspan="6" class="text-center py-3 text-muted small">No defects on this client’s projects.</td></tr>
+              <tr class="project-inline-empty"><td colspan="8" class="text-center py-3 text-muted small">No defects on this client’s projects.</td></tr>
               <?php elseif (empty($defects) && !$has_client_projects): ?>
-              <tr class="project-inline-empty"><td colspan="6" class="text-center py-3 text-muted small">No project linked yet. Click <strong>Add</strong> after creating a project, or use <strong>New Project</strong>.</td></tr>
+              <tr class="project-inline-empty"><td colspan="8" class="text-center py-3 text-muted small">No project linked yet. Click <strong>Add</strong> after creating a project, or use <strong>New Project</strong>.</td></tr>
               <?php else: foreach ($defects as $d): ?>
               <?php
                 $d_status = isset($d->status) ? (string) $d->status : 'open';
@@ -638,11 +711,11 @@ if ($st_lower === 'active') {
                   <?php if ($can_manage_defects): ?>
                   <select class="form-select form-select-sm project-inline-status">
                     <?php foreach ($defect_statuses as $st): ?>
-                    <option value="<?php echo esc_view($st); ?>" <?php echo $d_status === $st ? 'selected' : ''; ?>><?php echo ucfirst(str_replace('_', ' ', $st)); ?></option>
+                    <option value="<?php echo esc_view($st); ?>" <?php echo $d_status === $st ? 'selected' : ''; ?>><?php echo esc_view(module_status_label($st, 'defects')); ?></option>
                     <?php endforeach; ?>
                   </select>
                   <?php else: ?>
-                  <span class="badge bg-secondary"><?php echo esc_view(ucfirst(str_replace('_', ' ', $d_status))); ?></span>
+                  <?php echo module_status_badge($d_status, 'defects'); ?>
                   <?php endif; ?>
                 </td>
                 <td>
@@ -668,6 +741,8 @@ if ($st_lower === 'active') {
                   <span class="small"><?php echo esc_view($assignee_label($d)); ?></span>
                   <?php endif; ?>
                 </td>
+                <td class="text-end text-nowrap"><?php echo $client_hours_cell(isset($d->estimate_hours) ? $d->estimate_hours : null, 'project-inline-estimate', 'Estimate (hrs)', $can_manage_defects); ?></td>
+                <td class="text-end text-nowrap"><?php echo $client_hours_cell(isset($d->actual_hours) ? $d->actual_hours : null, 'project-inline-actual', 'Spent (hrs)', $can_manage_defects); ?></td>
                 <td class="text-end text-nowrap">
                   <span class="project-inline-state text-muted small me-1"></span>
                   <a href="<?php echo site_url('defects/view/' . (int) $d->id); ?>" class="btn btn-sm btn-light" title="View"><i class="bi bi-box-arrow-up-right"></i></a>
@@ -683,6 +758,56 @@ if ($st_lower === 'active') {
       </div>
     </div>
 
+    <!-- Documents -->
+    <div class="tab-pane fade<?php echo $active_tab === 'documents' ? ' show active' : ''; ?>" id="documents" role="tabpanel" aria-labelledby="documents-tab">
+      <div class="card shadow-sm border-0">
+        <div class="card-body py-2 px-3">
+          <?php
+          $doc_rows = array();
+          foreach ((isset($documents) ? (array) $documents : array()) as $h) {
+              foreach ((array) $h->attachments as $att) {
+                  $doc_rows[] = array('history' => $h, 'file' => $att);
+              }
+          }
+          ?>
+          <p class="text-muted small mb-2">Destination folder: <code>uploads/clients/history/<?php echo (int) $client_id; ?>/received/</code> (from client), <code>uploads/clients/history/<?php echo (int) $client_id; ?>/provided/</code> (by us)</p>
+          <?php if (empty($doc_rows)): ?>
+            <p class="text-muted small mb-0">No documents yet. Files added in History show here.</p>
+          <?php else: ?>
+            <div class="table-responsive">
+              <table class="table table-sm table-bordered mb-0 align-middle small">
+                <thead class="table-light">
+                  <tr><th>File</th><th>Type</th><th>Folder</th><th>Added By</th><th>Date</th><th class="text-end">Size</th><th></th></tr>
+                </thead>
+                <tbody>
+                  <?php foreach ($doc_rows as $doc): ?>
+                  <?php
+                    $doc_folder = dirname($doc['file']->path) . '/';
+                    $doc_type = '-';
+                    if (basename($doc_folder) === 'received') {
+                        $doc_type = 'Received from client';
+                    } elseif (basename($doc_folder) === 'provided') {
+                        $doc_type = 'Provided by us';
+                    }
+                  ?>
+                  <tr>
+                    <td class="text-break"><i class="bi bi-paperclip me-1"></i><?php echo esc_view($doc['file']->original_name); ?></td>
+                    <td class="text-nowrap"><?php echo esc_view($doc_type); ?></td>
+                    <td class="text-break"><?php echo esc_view($doc_folder); ?></td>
+                    <td><?php echo esc_view($doc['history']->user_name !== '' ? $doc['history']->user_name : 'System'); ?></td>
+                    <td class="text-nowrap"><?php echo esc_view($doc['history']->created_at); ?></td>
+                    <td class="text-end text-nowrap"><?php echo number_format((int) $doc['file']->size / 1024, 1); ?> KB</td>
+                    <td class="text-end"><a class="btn btn-outline-secondary btn-sm" title="Download" aria-label="Download" href="<?php echo site_url('clients/history-attachment/' . $client_id . '/' . (int) $doc['history']->id . '/' . (int) $doc['file']->index); ?>"><i class="bi bi-download"></i></a></td>
+                  </tr>
+                  <?php endforeach; ?>
+                </tbody>
+              </table>
+            </div>
+          <?php endif; ?>
+        </div>
+      </div>
+    </div>
+
     <!-- History -->
     <div class="tab-pane fade<?php echo $active_tab === 'history' ? ' show active' : ''; ?>" id="history" role="tabpanel" aria-labelledby="history-tab">
       <div class="card shadow-sm border-0 client-detail-panel mb-1">
@@ -690,10 +815,19 @@ if ($st_lower === 'active') {
           <?php if ($can_note): ?>
             <form method="post" action="<?php echo site_url('clients/add-comment/' . $client_id); ?>" enctype="multipart/form-data" class="mb-2" id="clientHistoryAddForm">
               <?php echo form_hidden($this->security->get_csrf_token_name(), $this->security->get_csrf_hash()); ?>
-              <?php if (!empty($_GET['embed'])): ?><input type="hidden" name="embed" value="1"><?php endif; ?><?php if (!empty($_GET['popup'])): ?><input type="hidden" name="popup" value="1"><?php endif; ?>
+              <?php if (!empty($_GET['embed'])): ?><input type="hidden" name="embed" value="1"><?php endif; ?>
               <textarea name="note" id="clientHistoryNote" class="form-control form-control-sm mb-2" rows="4" placeholder="Add a note to history…"></textarea>
               <div class="row g-2 align-items-end mb-2 mt-1">
-                <div class="col-md-8">
+                <div class="col-md-3">
+                  <select name="doc_type" class="form-select form-select-sm" aria-label="Document type">
+                    <option value="received">Received from client</option>
+                    <option value="provided">Provided by us</option>
+                  </select>
+                </div>
+                <div class="col-md-2">
+                  <input type="number" name="spent_hours" class="form-control form-control-sm" min="0" max="9999.99" step="0.01" placeholder="Spent hr" aria-label="Spent hours">
+                </div>
+                <div class="col-md-3">
                   <input type="file" name="attachments[]" id="clientHistoryAttachments" class="form-control form-control-sm" multiple title="Optional. Up to 5 files, 5 MB each." accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,.txt,.zip">
                 </div>
                 <div class="col-md-4 text-md-end">
@@ -705,7 +839,7 @@ if ($st_lower === 'active') {
 
           <form method="get" action="<?php echo site_url('clients/view/' . $client_id); ?>" class="row g-2 align-items-end mb-3 client-history-filters">
             <input type="hidden" name="tab" value="history">
-            <?php if (!empty($_GET['embed'])): ?><input type="hidden" name="embed" value="1"><?php endif; ?><?php if (!empty($_GET['popup'])): ?><input type="hidden" name="popup" value="1"><?php endif; ?>
+            <?php if (!empty($_GET['embed'])): ?><input type="hidden" name="embed" value="1"><?php endif; ?>
             <div class="col-md-3">
               <label class="form-label small text-muted mb-0">Search</label>
               <input type="search" name="q" value="<?php echo esc_view(isset($history_filters['q']) ? $history_filters['q'] : ''); ?>" class="form-control form-control-sm" placeholder="Comment, user, file…">
@@ -753,7 +887,7 @@ if ($st_lower === 'active') {
             </div>
             <div class="col-md-1 d-flex gap-1">
               <button type="submit" class="btn btn-sm btn-outline-secondary" title="Filter"><i class="bi bi-funnel"></i></button>
-              <a href="<?php echo site_url('clients/view/' . $client_id . '?tab=history' . (!empty($_GET['embed']) ? '&embed=1' : '') . (!empty($_GET['popup']) ? '&popup=1' : '')); ?>" class="btn btn-sm btn-outline-secondary" title="Clear"><i class="bi bi-x-lg"></i></a>
+              <a href="<?php echo site_url('clients/view/' . $client_id . '?tab=history' . (!empty($_GET['embed']) ? '&embed=1' : '')); ?>" class="btn btn-sm btn-outline-secondary" title="Clear"><i class="bi bi-x-lg"></i></a>
             </div>
           </form>
 
@@ -772,10 +906,12 @@ if ($st_lower === 'active') {
                     <th class="text-start" style="width:9.5rem;">Date</th>
                     <th>Comments</th>
                     <th style="width:12rem;">Attachment</th>
+                    <th class="text-end" style="width:6rem;">Spent.hr</th>
                     <th style="width:9rem;">Added By</th>
                   </tr>
                 </thead>
                 <tbody>
+                  <?php $this->load->helper('history_spent'); $spent_map = history_spent_map('clients', $history); ?>
                   <?php foreach ($history as $h): ?>
                     <?php
                       $who = ($h->user_name !== '') ? $h->user_name : 'System';
@@ -838,10 +974,20 @@ if ($st_lower === 'active') {
                           </ul>
                         <?php endif; ?>
                       </td>
+                      <td class="small text-end text-nowrap"><?php $spent_text = history_spent_value($spent_map, $h); echo $spent_text !== '' ? esc_view($spent_text) : '—'; ?></td>
                       <td class="small fw-semibold"><?php echo esc_view($who); ?></td>
                     </tr>
                   <?php endforeach; ?>
                 </tbody>
+                <tfoot class="table-light">
+                  <tr>
+                    <th class="text-start">Total</th>
+                    <th></th>
+                    <th></th>
+                    <th class="text-end"><?php echo round(array_sum(array_map('floatval', $spent_map)), 2); ?></th>
+                    <th></th>
+                  </tr>
+                </tfoot>
               </table>
             </div>
             <div class="d-flex align-items-center justify-content-between mt-2 small" id="clientHistoryPager">
@@ -932,10 +1078,11 @@ if ($st_lower === 'active') {
 <tr class="project-inline-row project-inline-row-new" data-id="0">
   <td><input type="text" class="form-control form-control-sm project-inline-title" value="" maxlength="500" placeholder="Title"></td>
   <td><select class="form-select form-select-sm project-inline-project"><?php echo $inline_project_options_required; ?></select></td>
-  <td><select class="form-select form-select-sm project-inline-status"><?php foreach ($task_statuses as $st): ?><option value="<?php echo esc_view($st); ?>"><?php echo ucfirst(str_replace('_', ' ', $st)); ?></option><?php endforeach; ?></select></td>
+  <td><select class="form-select form-select-sm project-inline-status"><?php foreach ($task_statuses as $st): ?><option value="<?php echo esc_view($st); ?>"><?php echo esc_view(module_status_label($st, 'tasks')); ?></option><?php endforeach; ?></select></td>
   <td><select class="form-select form-select-sm project-inline-priority"><?php foreach ($task_priorities as $pr): ?><option value="<?php echo esc_view($pr); ?>" <?php echo $pr === 'medium' ? 'selected' : ''; ?>><?php echo ucfirst($pr); ?></option><?php endforeach; ?></select></td>
   <td><select class="form-select form-select-sm project-inline-assignee"><option value="">Unassigned</option><?php echo $inline_user_options; ?></select></td>
   <td class="text-end"><input type="number" class="form-control form-control-sm project-inline-estimate text-end" min="0" max="9999.99" step="0.01" placeholder="—" title="Estimate (hrs)" value=""></td>
+  <td class="text-end"><input type="number" class="form-control form-control-sm project-inline-actual text-end" min="0" max="9999.99" step="0.01" placeholder="—" title="Spent (hrs)" value=""></td>
   <td class="text-end text-nowrap"><span class="project-inline-state text-muted small me-1"></span><?php if ($can_delete_tasks): ?><button type="button" class="btn btn-sm btn-outline-danger project-inline-delete" title="Delete"><i class="bi bi-trash"></i></button><?php endif; ?></td>
 </tr>
 </template>
@@ -943,9 +1090,11 @@ if ($st_lower === 'active') {
 <tr class="project-inline-row project-inline-row-new" data-id="0">
   <td><input type="text" class="form-control form-control-sm project-inline-title" value="" maxlength="500" placeholder="Title"></td>
   <td><select class="form-select form-select-sm project-inline-project"><?php echo $inline_project_options_optional; ?></select></td>
-  <td><select class="form-select form-select-sm project-inline-status"><?php foreach ($req_statuses as $st): ?><option value="<?php echo esc_view($st); ?>" <?php echo $st === 'received' ? 'selected' : ''; ?>><?php echo ucfirst(str_replace('_', ' ', $st)); ?></option><?php endforeach; ?></select></td>
+  <td><select class="form-select form-select-sm project-inline-status"><?php foreach ($req_statuses as $st): ?><option value="<?php echo esc_view($st); ?>" <?php echo $st === 'received' ? 'selected' : ''; ?>><?php echo esc_view(module_status_label($st, 'requirements')); ?></option><?php endforeach; ?></select></td>
   <td><select class="form-select form-select-sm project-inline-priority"><?php foreach ($req_priorities as $pr): ?><option value="<?php echo esc_view($pr); ?>" <?php echo $pr === 'medium' ? 'selected' : ''; ?>><?php echo ucfirst($pr); ?></option><?php endforeach; ?></select></td>
   <td><select class="form-select form-select-sm project-inline-assignee"><option value="">Unassigned</option><?php echo $inline_user_options; ?></select></td>
+  <td class="text-end"><input type="number" class="form-control form-control-sm project-inline-estimate text-end" min="0" max="9999.99" step="0.01" placeholder="—" title="Estimate (hrs)" value=""></td>
+  <td class="text-end"><input type="number" class="form-control form-control-sm project-inline-actual text-end" min="0" max="9999.99" step="0.01" placeholder="—" title="Spent (hrs)" value=""></td>
   <td class="text-end text-nowrap"><span class="project-inline-state text-muted small me-1"></span><?php if ($can_delete_requirements): ?><button type="button" class="btn btn-sm btn-outline-danger project-inline-delete" title="Delete"><i class="bi bi-trash"></i></button><?php endif; ?></td>
 </tr>
 </template>
@@ -953,9 +1102,11 @@ if ($st_lower === 'active') {
 <tr class="project-inline-row project-inline-row-new" data-id="0">
   <td><input type="text" class="form-control form-control-sm project-inline-title" value="" maxlength="500" placeholder="Title"></td>
   <td><select class="form-select form-select-sm project-inline-project"><?php echo $inline_project_options_required; ?></select></td>
-  <td><select class="form-select form-select-sm project-inline-status"><?php foreach ($defect_statuses as $st): ?><option value="<?php echo esc_view($st); ?>" <?php echo $st === 'open' ? 'selected' : ''; ?>><?php echo ucfirst(str_replace('_', ' ', $st)); ?></option><?php endforeach; ?></select></td>
+  <td><select class="form-select form-select-sm project-inline-status"><?php foreach ($defect_statuses as $st): ?><option value="<?php echo esc_view($st); ?>" <?php echo $st === 'open' ? 'selected' : ''; ?>><?php echo esc_view(module_status_label($st, 'defects')); ?></option><?php endforeach; ?></select></td>
   <td><select class="form-select form-select-sm project-inline-priority"><?php foreach ($defect_priorities as $pr): ?><option value="<?php echo esc_view($pr); ?>" <?php echo $pr === 'medium' ? 'selected' : ''; ?>><?php echo ucfirst($pr); ?></option><?php endforeach; ?></select></td>
   <td><select class="form-select form-select-sm project-inline-assignee"><option value="">Unassigned</option><?php echo $inline_user_options; ?></select></td>
+  <td class="text-end"><input type="number" class="form-control form-control-sm project-inline-estimate text-end" min="0" max="9999.99" step="0.01" placeholder="—" title="Estimate (hrs)" value=""></td>
+  <td class="text-end"><input type="number" class="form-control form-control-sm project-inline-actual text-end" min="0" max="9999.99" step="0.01" placeholder="—" title="Spent (hrs)" value=""></td>
   <td class="text-end text-nowrap"><span class="project-inline-state text-muted small me-1"></span><?php if ($can_delete_defects): ?><button type="button" class="btn btn-sm btn-outline-danger project-inline-delete" title="Delete"><i class="bi bi-trash"></i></button><?php endif; ?></td>
 </tr>
 </template>
@@ -1073,9 +1224,42 @@ if ($st_lower === 'active') {
       priority: (row.querySelector('.project-inline-priority') || {}).value || '',
       assigned_to: (row.querySelector('.project-inline-assignee') || {}).value || '',
       project_id: projectEl ? (projectEl.value || '') : '',
-      estimate_hours: estimateEl ? (estimateEl.value || '') : ''
+      estimate_hours: estimateEl ? (estimateEl.value || '') : '',
+      actual_hours: (row.querySelector('.project-inline-actual') || {}).value || ''
     };
   }
+
+  function updateTotals(table) {
+    var heads = table.querySelectorAll('thead th');
+    var cells = [];
+    heads.forEach(function (th, index) {
+      var name = th.textContent.trim();
+      if (name !== 'Est.hr' && name !== 'Spent.hr') {
+        cells.push(index === 0 ? '<th>Total</th>' : '<th></th>');
+        return;
+      }
+      var total = 0;
+      table.querySelectorAll('tbody .project-inline-row').forEach(function (row) {
+        var cell = row.cells[index];
+        var input = cell.querySelector('input');
+        total += parseFloat(input ? input.value : cell.textContent) || 0;
+      });
+      cells.push('<th class="text-end">' + (Math.round(total * 100) / 100) + '</th>');
+    });
+    var foot = table.tFoot || table.createTFoot();
+    foot.className = 'table-light';
+    foot.innerHTML = '<tr>' + cells.join('') + '</tr>';
+  }
+
+  document.querySelectorAll('.project-inline-table').forEach(function (table) {
+    updateTotals(table);
+    table.addEventListener('input', function () {
+      updateTotals(table);
+    });
+    new MutationObserver(function () {
+      updateTotals(table);
+    }).observe(table.querySelector('tbody'), { childList: true });
+  });
 
   function setRowState(row, text, isError) {
     var el = row.querySelector('.project-inline-state');
@@ -1257,7 +1441,7 @@ if ($st_lower === 'active') {
     });
 
     table.addEventListener('blur', function (e) {
-      if (!e.target.classList.contains('project-inline-title') && !e.target.classList.contains('project-inline-estimate')) {
+      if (!e.target.classList.contains('project-inline-title') && !e.target.classList.contains('project-inline-estimate') && !e.target.classList.contains('project-inline-actual')) {
         return;
       }
       var row = e.target.closest('.project-inline-row');
@@ -1268,7 +1452,7 @@ if ($st_lower === 'active') {
     }, true);
 
     table.addEventListener('keydown', function (e) {
-      if (e.key !== 'Enter' || (!e.target.classList.contains('project-inline-title') && !e.target.classList.contains('project-inline-estimate'))) {
+      if (e.key !== 'Enter' || (!e.target.classList.contains('project-inline-title') && !e.target.classList.contains('project-inline-estimate') && !e.target.classList.contains('project-inline-actual'))) {
         return;
       }
       e.preventDefault();
@@ -1377,6 +1561,9 @@ document.addEventListener('DOMContentLoaded', function () {
       .then(function (res) { return res.text(); })
       .then(function (html) {
         var doc = new DOMParser().parseFromString(html, 'text/html');
+        var freshDocs = doc.getElementById('documents');
+        var curDocs = document.getElementById('documents');
+        if (freshDocs && curDocs) { curDocs.innerHTML = freshDocs.innerHTML; }
         var fresh = doc.getElementById('history');
         var cur = document.getElementById('history');
         if (!fresh || !cur) { window.location.reload(); return; }
@@ -1399,20 +1586,6 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!grid) return;
     var rows = Array.prototype.slice.call(grid.tBodies[0].rows);
     var hm = document.getElementById('clientHistoryModal');
-    function notifyParent(open) {
-      if (window.parent && window.parent !== window) {
-        try {
-          var pm = window.parent.document.getElementById('mwScreenPopup');
-          if (pm) { pm.classList.toggle('mw-child-modal-open', open); }
-        } catch (e) {}
-        window.parent.postMessage({ type: 'mwChildModal', open: open }, '*');
-      }
-    }
-    if (!hm.__bound) {
-      hm.__bound = true;
-      hm.addEventListener('show.bs.modal', function () { notifyParent(true); });
-      hm.addEventListener('hidden.bs.modal', function () { notifyParent(false); });
-    }
     rows.forEach(function (r) {
       var full = r.querySelector('.client-history-full');
       var txt = (full.textContent || '').replace(/\s+/g, ' ').trim();

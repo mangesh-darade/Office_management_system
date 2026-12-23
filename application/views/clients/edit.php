@@ -94,7 +94,7 @@ $this->load->view('partials/header', array('title' => 'Edit Client'));
               </select>
             </div>
             <div class="col-lg-3 col-md-6">
-              <label class="form-label">Onboarding Date</label>
+              <label class="form-label">Go live Date</label>
               <input type="date" name="onboarding_date" class="form-control" value="<?php echo esc_view(isset($client->onboarding_date)?$client->onboarding_date:''); ?>">
             </div>
             <div class="col-lg-3 col-md-6">

@@ -181,12 +181,6 @@ $cl_link_count = function ($c) {
         <span class="cl-tab-count"><?php echo (int) $stats_total; ?></span>
         <?php endif; ?>
       </a>
-      <a class="cl-tab <?php echo $active_tab === 'cart' ? 'active' : ''; ?>" href="<?php echo esc_view($cl_url(array('tab' => 'cart')), ENT_QUOTES, 'UTF-8'); ?>">
-        <i class="bi bi-columns-gap"></i> Client cart
-        <?php if ($active_tab === 'cart'): ?>
-        <span class="cl-tab-count"><?php echo isset($client_cards) ? count($client_cards) : 0; ?></span>
-        <?php endif; ?>
-      </a>
       <a class="cl-tab <?php echo $active_tab === 'urls' ? 'active' : ''; ?>" href="<?php echo esc_view($cl_url(array('tab' => 'urls')), ENT_QUOTES, 'UTF-8'); ?>">
         <i class="bi bi-link-45deg"></i> Client URLs
         <?php if ($active_tab === 'urls'): ?>

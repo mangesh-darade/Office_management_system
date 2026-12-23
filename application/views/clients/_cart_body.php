@@ -20,17 +20,7 @@ $status_badge = function ($status) {
     if ($st === '') {
         $st = 'pending';
     }
-    $colors = array(
-        'pending'     => 'secondary',
-        'in_progress' => 'info',
-        'completed'   => 'success',
-        'blocked'     => 'danger',
-        'open'        => 'secondary',
-        'done'        => 'success',
-    );
-    $color = isset($colors[$st]) ? $colors[$st] : 'secondary';
-    $label = ucfirst(str_replace('_', ' ', $st));
-    return '<span class="badge text-bg-' . $color . '">' . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . '</span>';
+    return module_status_badge($st, 'tasks');
 };
 ?>
 

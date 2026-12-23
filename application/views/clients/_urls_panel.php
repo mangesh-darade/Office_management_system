@@ -81,16 +81,6 @@ foreach ($grouped as $g) {
   $total_envs += count($g['envs']);
 }
 
-$link_cell = function ($row, $label, $badge) {
-  echo '<span class="cl-url-env-item">';
-  echo '<span class="cl-url-type ' . esc_view($badge) . '">' . esc_view($label) . '</span>';
-  if (!$row || empty($row->url)) {
-    echo '<span class="text-muted">—</span>';
-  } else {
-    echo '<a href="' . esc_view($row->url) . '" target="_blank" rel="noopener" title="' . esc_view($row->url) . '">' . esc_view($row->url) . '</a>';
-  }
-  echo '</span>';
-};
 ?>
 <div class="cl-urls">
   <form class="cl-urls-toolbar" method="get" action="<?php echo site_url('clients'); ?>">
@@ -151,82 +141,85 @@ $link_cell = function ($row, $label, $badge) {
       <?php endif; ?>
     </p>
   </div>
-  <?php else: foreach ($grouped as $g):
-    $cid = (int) $g['client_id'];
-    $env_count = count($g['envs']);
-  ?>
-  <article class="cl-url-client">
-    <header class="cl-url-client-head">
-      <div class="cl-url-client-title">
-        <a href="<?php echo site_url('clients/view/' . $cid); ?>"><?php echo esc_view($g['company_name']); ?></a>
-        <?php if ($g['client_code'] !== '' && $g['client_code'] !== null): ?>
-        <span class="cl-url-code"><?php echo esc_view($g['client_code']); ?></span>
-        <?php endif; ?>
-        <span class="cl-url-count"><?php echo (int) $env_count; ?> set<?php echo $env_count === 1 ? '' : 's'; ?></span>
-      </div>
-      <div class="btn-group btn-group-sm" role="group" aria-label="Client actions">
-        <a href="<?php echo site_url('clients/view/' . $cid); ?>" class="btn btn-outline-secondary" title="View" aria-label="View"><i class="bi bi-eye"></i></a>
-        <?php if ($can_edit_url): ?>
-        <a href="<?php echo site_url('clients/edit/' . $cid . '#client-urls'); ?>" class="btn btn-outline-primary" title="Edit URLs" aria-label="Edit"><i class="bi bi-pencil"></i></a>
-        <?php endif; ?>
-      </div>
-    </header>
-
-    <div class="cl-url-envs">
-      <?php foreach ($g['envs'] as $env):
-        $ids = isset($env['ids']) ? $env['ids'] : array();
-        $has_db = ($env['db_name'] !== '' || $env['db_username'] !== '' || $env['db_host'] !== '');
-        $form_id = 'cu-del-set-' . $cid . '-' . preg_replace('/[^a-zA-Z0-9_-]/', '_', $env['version']);
-      ?>
-      <div class="cl-url-env">
-        <div class="cl-url-env-row">
-          <span class="cl-url-ver-badge">v<?php echo esc_view($env['version']); ?></span>
-          <div class="cl-url-env-links">
-            <?php
-            $link_cell($env['website'], 'Web', 'cl-url-type-website');
-            $link_cell($env['demo'], 'Demo', 'cl-url-type-demo');
-            $link_cell($env['pos'], 'POS', 'cl-url-type-pos');
-            ?>
-          </div>
-          <?php if ($has_db): ?>
-          <div class="cl-url-db" title="Database">
-            <i class="bi bi-database"></i>
-            <span><?php echo esc_view($env['db_name'] !== '' ? $env['db_name'] : '—'); ?></span>
-            <?php if ($env['db_username'] !== ''): ?><span class="text-muted">/</span><span><?php echo esc_view($env['db_username']); ?></span><?php endif; ?>
-            <?php if ($env['db_host'] !== ''): ?><span class="text-muted">@</span><span><?php echo esc_view($env['db_host']); ?><?php if ($env['db_port'] !== ''): ?>:<?php echo esc_view($env['db_port']); ?><?php endif; ?></span><?php endif; ?>
-          </div>
-          <?php endif; ?>
-          <?php if ($can_delete_url && !empty($ids)): ?>
-          <button type="button" class="btn btn-outline-danger btn-sm cl-url-env-del" title="Delete this set" aria-label="Delete set"
-            onclick="if(confirm('Delete this URL / DB set?')){ document.getElementById('<?php echo esc_view($form_id); ?>').submit(); }">
-            <i class="bi bi-trash"></i>
-          </button>
-          <form id="<?php echo esc_view($form_id); ?>" method="post" action="<?php echo site_url('clients/urls/delete-set'); ?>" class="d-none">
-            <input type="hidden" name="<?php echo esc_view($csrf_name); ?>" value="<?php echo esc_view($csrf_hash); ?>">
-            <input type="hidden" name="client_id" value="<?php echo $cid; ?>">
-            <?php foreach ($ids as $del_id): ?>
-            <input type="hidden" name="ids[]" value="<?php echo (int) $del_id; ?>">
-            <?php endforeach; ?>
-          </form>
-          <?php endif; ?>
-        </div>
-        <?php if (!empty($env['other'])): ?>
-        <div class="cl-url-env-other">
-          <?php foreach ($env['other'] as $o): ?>
-          <span class="cl-url-env-item">
-            <span class="cl-url-type cl-url-type-other">Other</span>
-            <?php if (!empty($o->url)): ?>
-            <a href="<?php echo esc_view($o->url); ?>" target="_blank" rel="noopener"><?php echo esc_view($o->url); ?></a>
+  <?php else: ?>
+  <div class="table-responsive bg-white border rounded">
+    <table class="table table-sm table-bordered table-hover align-middle mb-0 small">
+      <thead class="table-light">
+        <tr>
+          <th>Client</th>
+          <th>Version</th>
+          <th>Website</th>
+          <th>Demo</th>
+          <th>POS</th>
+          <th>Other</th>
+          <th>Database</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        <?php foreach ($grouped as $g): $cid = (int) $g['client_id']; ?>
+        <?php foreach ($g['envs'] as $env):
+          $ids = isset($env['ids']) ? $env['ids'] : array();
+          $form_id = 'cu-del-set-' . $cid . '-' . preg_replace('/[^a-zA-Z0-9_-]/', '_', $env['version']);
+        ?>
+        <tr>
+          <td>
+            <a href="<?php echo site_url('clients/view/' . $cid); ?>"><?php echo esc_view($g['company_name']); ?></a>
+            <?php if ((string) $g['client_code'] !== ''): ?>
+            <span class="cl-url-code"><?php echo esc_view($g['client_code']); ?></span>
+            <?php endif; ?>
+          </td>
+          <td class="text-nowrap">v<?php echo esc_view($env['version']); ?></td>
+          <?php foreach (array('website', 'demo', 'pos') as $type): ?>
+          <td class="text-break">
+            <?php if (!empty($env[$type]) && !empty($env[$type]->url)): ?>
+            <a href="<?php echo esc_view($env[$type]->url); ?>" target="_blank" rel="noopener"><?php echo esc_view($env[$type]->url); ?></a>
             <?php else: ?>
             <span class="text-muted">—</span>
             <?php endif; ?>
-          </span>
+          </td>
           <?php endforeach; ?>
-        </div>
-        <?php endif; ?>
-      </div>
-      <?php endforeach; ?>
-    </div>
-  </article>
-  <?php endforeach; endif; ?>
+          <td class="text-break">
+            <?php if (empty($env['other'])): ?><span class="text-muted">—</span><?php endif; ?>
+            <?php foreach ($env['other'] as $o): ?>
+              <?php if (!empty($o->url)): ?>
+              <div><a href="<?php echo esc_view($o->url); ?>" target="_blank" rel="noopener"><?php echo esc_view($o->url); ?></a></div>
+              <?php endif; ?>
+            <?php endforeach; ?>
+          </td>
+          <td>
+            <?php if ($env['db_name'] === '' && $env['db_username'] === '' && $env['db_host'] === ''): ?>
+            <span class="text-muted">—</span>
+            <?php else: ?>
+            <?php echo esc_view($env['db_name'] !== '' ? $env['db_name'] : '—'); ?>
+            <?php if ($env['db_username'] !== ''): ?> / <?php echo esc_view($env['db_username']); ?><?php endif; ?>
+            <?php if ($env['db_host'] !== ''): ?> @ <?php echo esc_view($env['db_host']); ?><?php if ($env['db_port'] !== ''): ?>:<?php echo esc_view($env['db_port']); ?><?php endif; ?><?php endif; ?>
+            <?php endif; ?>
+          </td>
+          <td class="text-end text-nowrap">
+            <a href="<?php echo site_url('clients/view/' . $cid); ?>" class="btn btn-outline-secondary btn-sm" title="View" aria-label="View"><i class="bi bi-eye"></i></a>
+            <?php if ($can_edit_url): ?>
+            <a href="<?php echo site_url('clients/edit/' . $cid . '#client-urls'); ?>" class="btn btn-outline-primary btn-sm" title="Edit URLs" aria-label="Edit"><i class="bi bi-pencil"></i></a>
+            <?php endif; ?>
+            <?php if ($can_delete_url && !empty($ids)): ?>
+            <button type="button" class="btn btn-outline-danger btn-sm" title="Delete this set" aria-label="Delete set"
+              onclick="if(confirm('Delete this URL / DB set?')){ document.getElementById('<?php echo esc_view($form_id); ?>').submit(); }">
+              <i class="bi bi-trash"></i>
+            </button>
+            <form id="<?php echo esc_view($form_id); ?>" method="post" action="<?php echo site_url('clients/urls/delete-set'); ?>" class="d-none">
+              <input type="hidden" name="<?php echo esc_view($csrf_name); ?>" value="<?php echo esc_view($csrf_hash); ?>">
+              <input type="hidden" name="client_id" value="<?php echo $cid; ?>">
+              <?php foreach ($ids as $del_id): ?>
+              <input type="hidden" name="ids[]" value="<?php echo (int) $del_id; ?>">
+              <?php endforeach; ?>
+            </form>
+            <?php endif; ?>
+          </td>
+        </tr>
+        <?php endforeach; ?>
+        <?php endforeach; ?>
+      </tbody>
+    </table>
+  </div>
+  <?php endif; ?>
 </div>

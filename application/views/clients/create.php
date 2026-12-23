@@ -81,7 +81,7 @@
               </select>
             </div>
             <div class="col-lg-3 col-md-6">
-              <label class="form-label">Onboarding Date</label>
+              <label class="form-label">Go live Date</label>
               <input type="date" name="onboarding_date" class="form-control">
             </div>
             <div class="col-lg-3 col-md-6">
