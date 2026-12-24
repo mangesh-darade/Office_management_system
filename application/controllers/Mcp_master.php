@@ -591,6 +591,14 @@ class Mcp_master extends CI_Controller
                 if (is_array($value) || is_object($value)) {
                     throw new InvalidArgumentException('Filter value must be a single value: ' . $column);
                 }
+                // A task can have more assignees than the one in assigned_to.
+                if ($column === 'assigned_to' && $cfg['table'] === 'tasks' && (int) $value > 0 && $this->db->table_exists('task_assignees')) {
+                    $this->db->group_start();
+                    $this->db->where($column, $value);
+                    $this->db->or_where('id IN (SELECT task_id FROM ' . $this->db->dbprefix('task_assignees') . ' WHERE user_id = ' . (int) $value . ')', null, false);
+                    $this->db->group_end();
+                    continue;
+                }
                 $this->db->where($column, $value);
             }
         }
@@ -615,6 +623,9 @@ class Mcp_master extends CI_Controller
         if ($cfg['table'] === 'task_activity') {
             $rows = $this->add_spent_hours($rows);
         }
+        if ($cfg['table'] === 'tasks') {
+            $rows = $this->add_assignee_names($rows);
+        }
         return array('total' => (int) $total, 'rows' => $rows);
     }
 
@@ -638,6 +649,10 @@ class Mcp_master extends CI_Controller
         $row = $this->hide_columns($cfg, $row);
         if ($cfg['table'] === 'task_activity') {
             $rows = $this->add_spent_hours(array($row));
+            $row = $rows[0];
+        }
+        if ($cfg['table'] === 'tasks') {
+            $rows = $this->add_assignee_names(array($row));
             $row = $rows[0];
         }
         if (!empty($cfg['soft'])) {
@@ -891,6 +906,21 @@ class Mcp_master extends CI_Controller
     {
         $this->load->helper('my_works_status');
         return my_works_status_is_closed($status);
+    }
+
+    /** All assignees of each task, so co-assignees are visible to the client. */
+    private function add_assignee_names($rows)
+    {
+        if (empty($rows) || !$this->db->table_exists('task_assignees')) {
+            return $rows;
+        }
+        $this->load->helper('multi_assignee');
+        $names_map = multi_assignees_names_map('task_assignees', 'task_id', array_column($rows, 'id'));
+        foreach ($rows as $index => $row) {
+            $task_id = (int) $row['id'];
+            $rows[$index]['assignees'] = isset($names_map[$task_id]) ? $names_map[$task_id] : array();
+        }
+        return $rows;
     }
 
     /** The task screens read task_assignees too, so it follows assigned_to. Other assignees stay. */
