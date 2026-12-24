@@ -214,13 +214,15 @@
 <script>
 document.addEventListener('DOMContentLoaded', function() {
   var buttons = document.querySelectorAll('#unifiedDashboardTabs button');
-  var panes = document.querySelectorAll('#unifiedDashboardContent .tab-pane');
-  
+  var panes = document.querySelectorAll('#unifiedDashboardContent > .tab-pane');
+  // Read before the first tab load rewrites ?tab= in the address bar.
+  var requestedSubTab = new URLSearchParams(window.location.search).get('tab');
+
   // Custom global form submit interception
   var originalSubmit = HTMLFormElement.prototype.submit;
   HTMLFormElement.prototype.submit = function() {
     var $form = $(this);
-    var $pane = $form.closest('.tab-pane');
+    var $pane = $form.closest('#unifiedDashboardContent > .tab-pane');
     if ($pane.length) {
       var event = new Event('submit', { cancelable: true, bubbles: true });
       this.dispatchEvent(event);
@@ -690,6 +692,10 @@ document.addEventListener('DOMContentLoaded', function() {
         $spinner.hide();
         $content.show();
         initDataTablesInPane($pane);
+        if (tabName === 'daily-pulse' && requestedSubTab === 'pulse-updates') {
+          requestedSubTab = '';
+          $content.find('#pulse-updates-tab').trigger('click');
+        }
         if (typeof window.initPulseNoteTooltips === 'function') {
           window.initPulseNoteTooltips($pane[0]);
         }
@@ -743,7 +749,7 @@ document.addEventListener('DOMContentLoaded', function() {
       }
       e.preventDefault();
       var $form = $(form);
-      var $pane = $form.closest('.tab-pane');
+      var $pane = $form.closest('#unifiedDashboardContent > .tab-pane');
       var url = $form.attr('action') || window.location.href;
       var method = ($form.attr('method') || 'GET').toUpperCase();
       var data = $form.serialize();
@@ -794,7 +800,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     var anchor = e.target.closest('a');
     var href = anchor ? anchor.getAttribute('href') : '';
-    var $pane = $(e.target).closest('.tab-pane');
+    var $pane = $(e.target).closest('#unifiedDashboardContent > .tab-pane');
     if (!anchor) {
       if (e.target.closest('a, button, input, label, select, textarea')) {
         return;
