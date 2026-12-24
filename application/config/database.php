@@ -1,5 +1,5 @@
 <?php
-defined('BASEPATH') OR exit('No direct script access allowed');
+defined('BASEPATH') or exit('No direct script access allowed');
 
 /*
 | -------------------------------------------------------------------
@@ -78,12 +78,26 @@ $__db_user = getenv('DB_USERNAME');
 $__db_pass = getenv('DB_PASSWORD');
 $__db_name = getenv('DB_DATABASE');
 
+$__req_host = isset($_SERVER['HTTP_HOST']) ? strtolower((string) $_SERVER['HTTP_HOST']) : 'localhost';
+$__req_host = preg_replace('/:\d+$/', '', $__req_host);
+$__is_local = ($__req_host === '' || $__req_host === 'localhost' || $__req_host === '127.0.0.1' || $__req_host === '::1');
+
+if ($__is_local) {
+	$__def_user = 'root';
+	$__def_pass = '';
+	$__def_name = 'admin_stadmin_internal_portal';
+} else {
+	$__def_user = 'admin_stadmin_internal_portal';
+	$__def_pass = 'admin_stadmin_internal_portal';
+	$__def_name = 'admin_stadmin_internal_portal';
+}
+
 $db['default'] = array(
 	'dsn'	=> '',
 	'hostname' => ($__db_host !== false && $__db_host !== '') ? $__db_host : 'localhost',
-	'username' => ($__db_user !== false && $__db_user !== '') ? $__db_user : 'root',
-	'password' => ($__db_pass !== false) ? $__db_pass : '',
-	'database' => ($__db_name !== false && $__db_name !== '') ? $__db_name : 'admin_stadmin_internal_portal',
+	'username' => ($__db_user !== false && $__db_user !== '') ? $__db_user : $__def_user,
+	'password' => ($__db_pass !== false) ? $__db_pass : $__def_pass,
+	'database' => ($__db_name !== false && $__db_name !== '') ? $__db_name : $__def_name,
 
 	'dbdriver' => 'mysqli',
 	'dbprefix' => '',
