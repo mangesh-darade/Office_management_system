@@ -575,15 +575,20 @@
                       $changed = $mw_action_label($h->action) . ': ' . $changed;
                   }
               }
+              // Numbered notes (1. .. 2. ..) become points; a lone number in a sentence does not.
+              $split = '/\s*;\s*/';
+              if (preg_match('/(^|\s)1\.\s.*\s2\.\s/s', $changed)) {
+                  $split = '/\s*;\s*|\s+(?=\d{1,2}\.\s)/';
+              }
               $oms_history_rows[] = array(
                   'date' => $h->created_at,
                   'who' => $who,
-                  'parts' => preg_split('/\s*;\s*/', $changed),
+                  'parts' => preg_split($split, $changed),
                   'text' => $changed,
                   'spent' => history_spent_value($spent_map, $h),
               );
           }
-          $this->load->view('partials/history_table', array('history_rows' => $oms_history_rows));
+          $this->load->view('partials/history_table', array('history_rows' => $oms_history_rows, 'history_show_points' => true));
         ?>
 
       </div>

@@ -543,6 +543,20 @@ $pulse_count_badge = function ($total) {
             </select>
           </div>
           <div class="col-sm-auto">
+            <div class="btn-group btn-group-sm" role="group" aria-label="Quick date range">
+              <?php
+                $pulse_ranges = array(
+                    'Today'     => array(date('Y-m-d'), date('Y-m-d')),
+                    'Last day'  => array(date('Y-m-d', strtotime('-1 day')), date('Y-m-d', strtotime('-1 day'))),
+                    'This week' => array(date('Y-m-d', strtotime('monday this week')), date('Y-m-d', strtotime('sunday this week'))),
+                );
+              ?>
+              <?php foreach ($pulse_ranges as $label => $range): ?>
+              <button type="button" class="btn btn-outline-primary pulse-range<?php echo ($history_from === $range[0] && $history_to === $range[1]) ? ' active' : ''; ?>" data-from="<?php echo $range[0]; ?>" data-to="<?php echo $range[1]; ?>"><?php echo $label; ?></button>
+              <?php endforeach; ?>
+            </div>
+          </div>
+          <div class="col-sm-auto">
             <label class="form-label small mb-1" for="pulseFrom">From</label>
             <input type="date" class="form-control form-control-sm" id="pulseFrom" name="pulse_from" value="<?php echo esc_view($history_from, ENT_QUOTES, 'UTF-8'); ?>">
           </div>
@@ -551,7 +565,6 @@ $pulse_count_badge = function ($total) {
             <input type="date" class="form-control form-control-sm" id="pulseTo" name="pulse_to" value="<?php echo esc_view($history_to, ENT_QUOTES, 'UTF-8'); ?>">
           </div>
           <div class="col-sm-auto">
-            <button type="submit" class="btn btn-sm btn-primary">Filter</button>
             <a class="btn btn-sm btn-outline-secondary" href="<?php echo site_url('my-works/daily-pulse?pulse_user=0'); ?>">Reset</a>
           </div>
         </form>
@@ -565,10 +578,9 @@ $pulse_count_badge = function ($total) {
               )); ?>
             </div>
             <div class="pulse-history-half">
-              <?php $this->load->view('my_works/_pulse_history_card', array(
-                  'page_size' => 0,
-                  'title' => 'Project History', 'subtitle' => 'Project updates ' . $history_period, 'icon' => 'bi-kanban', 'color' => 'bg-light-green',
-                  'block' => $section('project_history'), 'first_column' => 'project', 'link_url' => site_url('projects'),
+              <?php $this->load->view('my_works/_pulse_project_history', array(
+                  'subtitle' => 'Project updates ' . $history_period,
+                  'block' => $section('project_history'),
               )); ?>
             </div>
           </div>
@@ -588,7 +600,8 @@ $pulse_count_badge = function ($total) {
 <script>
 (function() {
     document.querySelectorAll('.premium-card[data-page-size]').forEach(function(card) {
-        var rows = card.querySelectorAll('tbody tr');
+        // One tbody per record, so a record's updates stay on one page.
+        var rows = card.querySelectorAll('tbody');
         var size = parseInt(card.getAttribute('data-page-size'), 10);
         var pages = Math.ceil(rows.length / size);
         var page = 0;
@@ -612,6 +625,31 @@ $pulse_count_badge = function ($total) {
         if (pages > 0) {
             showPage(0);
         }
+    });
+
+    // Employee and date filters apply on change. The wait lets a typed date finish.
+    var pulseTimer = null;
+    document.querySelectorAll('#pulseUser, #pulseFrom, #pulseTo').forEach(function(field) {
+        field.addEventListener('change', function() {
+            clearTimeout(pulseTimer);
+            pulseTimer = setTimeout(function() {
+                // A half typed year reads as 0002, 0020, 0202.
+                if (field.type === 'date' && field.value !== '' && field.value < '2000') {
+                    return;
+                }
+                field.form.requestSubmit();
+            }, field.type === 'date' ? 1000 : 0);
+        });
+    });
+
+    document.querySelectorAll('.pulse-range').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            clearTimeout(pulseTimer);
+            var from = document.getElementById('pulseFrom');
+            from.value = btn.getAttribute('data-from');
+            document.getElementById('pulseTo').value = btn.getAttribute('data-to');
+            from.form.requestSubmit();
+        });
     });
 
     var urlParams = new URLSearchParams(window.location.search);

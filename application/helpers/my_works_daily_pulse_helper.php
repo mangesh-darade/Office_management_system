@@ -421,13 +421,23 @@ if (!function_exists('my_works_daily_pulse_work_history')) {
         $rows = $db->get()->result();
 
         $out = array();
+        $seen = array();
         foreach ($rows as $r) {
+            $full = $CI->Task_model->format_activity_detail($r);
+            $detail = my_works_daily_pulse_short_text($full);
+            // The same point by the same person on a task is listed once (rows come newest first).
+            // Full text and user in the key: the Employee filter runs after this.
+            $key = (int) $r->work_id . '|' . (int) $r->user_id . '|' . $r->action . '|' . $full;
+            if (isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
             $out[] = array(
                 'work_id'      => (int) $r->work_id,
                 'user_id'      => (int) $r->user_id,
                 'title'        => (string) ($r->title ?: ''),
                 'action'       => (string) ($r->action ?: ''),
-                'detail'       => my_works_daily_pulse_short_text($CI->Task_model->format_activity_detail($r)),
+                'detail'       => $detail,
                 'user_name'    => (string) ($r->user_name ?: ''),
                 'project_name' => (string) (isset($r->project_name) ? $r->project_name : ''),
                 'client_name'  => (string) (isset($r->client_name) ? $r->client_name : ''),
@@ -783,10 +793,8 @@ if (!function_exists('my_works_build_daily_pulse')) {
         $h_from = $history_from . ' 00:00:00';
         $h_to = $history_to . ' 23:59:59';
 
-        $project_history = my_works_daily_pulse_merge_history(
-            my_works_daily_pulse_project_history_overall($db, $h_from, $h_to),
-            my_works_daily_pulse_work_history($db, $h_from, $h_to, $can_view_all, $user_id, 'project')
-        );
+        // Project History lists updates made on the project itself, not on its tasks.
+        $project_history = my_works_daily_pulse_project_history_overall($db, $h_from, $h_to);
         $client_history = my_works_daily_pulse_merge_history(
             my_works_daily_pulse_client_history_overall($db, $h_from, $h_to),
             my_works_daily_pulse_work_history($db, $h_from, $h_to, $can_view_all, $user_id, 'client'),

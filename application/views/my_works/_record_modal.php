@@ -26,7 +26,7 @@
 
   var dirty = false;
   var loadedScripts = {};
-  var recordPath = /\/(tasks|tasks\/view|projects|my-works|requirements\/view|defects\/view|clients\/view|releases\/view)\/\d+\/?$/i;
+  var recordPath = /\/(tasks|tasks\/view|projects|projects\/show|my-works|requirements\/view|defects\/view|clients\/view|releases\/view)\/\d+\/?$/i;
 
   var recordDelete = /\/((tasks|projects|my-works)\/\d+\/delete|(clients|requirements|defects|releases)\/delete\/\d+)\/?$/i;
 

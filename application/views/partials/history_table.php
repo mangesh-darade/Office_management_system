@@ -30,8 +30,10 @@ $has_spent_col = !empty($history_rows) && isset($history_rows[0]['spent']);
       <tr class="oms-history-row" title="Click to view full details">
         <td class="small text-nowrap text-muted text-start"><?php echo esc_view($hr['date']); ?></td>
         <td class="small">
-          <span class="oms-history-preview"></span>
-          <div class="oms-history-full d-none">
+          <?php // Screens that ask for it show numbered / listed notes as points right in the row. ?>
+          <?php $show_points = !empty($history_show_points) && count($hr['parts']) > 1; ?>
+          <?php if (!$show_points): ?><span class="oms-history-preview"></span><?php endif; ?>
+          <div class="oms-history-full<?php echo $show_points ? '' : ' d-none'; ?>">
             <?php if (count($hr['parts']) > 1): ?>
               <ul class="mb-0 ps-3">
                 <?php foreach ($hr['parts'] as $part): ?>
@@ -137,9 +139,11 @@ $has_spent_col = !empty($history_rows) && isset($history_rows[0]['spent']);
       r.__bound = true;
       var full = r.querySelector('.oms-history-full');
       var prev = r.querySelector('.oms-history-preview');
-      if (!full || !prev) { return; }
-      var txt = (full.textContent || '').replace(/\s+/g, ' ').trim();
-      prev.textContent = txt.length > 140 ? txt.slice(0, 140) + '…' : txt;
+      if (!full) { return; }
+      if (prev) {
+        var txt = (full.textContent || '').replace(/\s+/g, ' ').trim();
+        prev.textContent = txt.length > 140 ? txt.slice(0, 140) + '…' : txt;
+      }
       r.addEventListener('click', function (e) {
         if (e.target.closest('a,button')) { return; }
         document.getElementById('omsHmDate').textContent = r.cells[0].textContent.trim();
