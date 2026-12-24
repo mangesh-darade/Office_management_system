@@ -226,10 +226,6 @@ if (!$embed) {
           <input class="form-check-input" type="checkbox" name="overdue" value="1" id="fltOverdue" <?php echo !empty($filters['overdue']) ? 'checked' : ''; ?>>
           <span>Overdue</span>
         </label>
-
-        <div class="defect-filter-actions">
-          <button type="submit" class="btn btn-primary btn-sm">Filter</button>
-        </div>
       </form>
   </div>
 </div>
@@ -577,6 +573,13 @@ if (!$embed) {
     });
   }
   clientSel.addEventListener('change', filterProjects);
+  // Filters apply on change; added after filterProjects so the project list is right first.
+  var form = document.getElementById('defectListFilters');
+  form.querySelectorAll('input[type="search"], input[type="checkbox"], select').forEach(function (field) {
+    field.addEventListener('change', function () {
+      form.requestSubmit();
+    });
+  });
   filterProjects();
 })();
 </script>
