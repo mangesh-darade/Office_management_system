@@ -414,8 +414,15 @@ class My_works extends CI_Controller
     {
         require_module_access(array('my_works_list', 'my_works'), true);
         $c = $this->_ctx();
-        $pulse = my_works_build_daily_pulse($this->db, $c['user_id'], $c['can_view_all'], $c['role_id']);
+        $history_filters = array(
+            'user_id' => (int) $this->input->get('pulse_user'),
+            'from'    => (string) $this->input->get('pulse_from'),
+            'to'      => (string) $this->input->get('pulse_to'),
+        );
+        $pulse = my_works_build_daily_pulse($this->db, $c['user_id'], $c['can_view_all'], $c['role_id'], $history_filters);
         $this->load->view('my_works/daily_pulse', array(
+            // Filter submit reloads this page, so keep the Updates tab open.
+            'updates_active' => $this->input->get('pulse_user') !== null,
             'embed' => (bool) $this->input->get('embed'),
             'pulse' => $pulse,
             'pulse_date' => date('Y-m-d'),
@@ -1650,7 +1657,7 @@ class My_works extends CI_Controller
             $comment = 'Attachment added';
         }
         $activity_id = $this->my_works->log_activity((int) $id, $this->_current_user_id(), 'note', $comment);
-        history_spent_save('tasks', $activity_id, $spent);
+        history_spent_save('tasks', $activity_id, $spent, (int) $id);
         if (!empty($uploads)) {
             $this->_save_new_attachments((int) $id, $uploads);
             $this->my_works->log_activity((int) $id, $this->_current_user_id(), 'attachment', 'Uploaded with history note');

@@ -17,7 +17,7 @@ $page_size = isset($page_size) ? (int) $page_size : 0;
   </div>
 
   <?php if (empty($items)): ?>
-  <p class="text-muted" style="font-size:0.9rem;">No activity this week.</p>
+  <p class="text-muted" style="font-size:0.9rem;">No activity found.</p>
   <?php else: ?>
   <div class="premium-table-wrap">
     <table class="premium-table">

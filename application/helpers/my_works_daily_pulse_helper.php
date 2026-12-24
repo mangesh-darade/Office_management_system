@@ -417,13 +417,14 @@ if (!function_exists('my_works_daily_pulse_work_history')) {
 
         my_works_apply_list_scope($db, $can_view_all, $user_id);
         $db->order_by('a.created_at', 'DESC');
-        $db->limit(300);
+        $db->limit(2000);
         $rows = $db->get()->result();
 
         $out = array();
         foreach ($rows as $r) {
             $out[] = array(
                 'work_id'      => (int) $r->work_id,
+                'user_id'      => (int) $r->user_id,
                 'title'        => (string) ($r->title ?: ''),
                 'action'       => (string) ($r->action ?: ''),
                 'detail'       => my_works_daily_pulse_short_text($CI->Task_model->format_activity_detail($r)),
@@ -591,7 +592,7 @@ if (!function_exists('my_works_daily_pulse_project_history_overall')) {
             return my_works_daily_pulse_trim_list(array());
         }
         $db->reset_query();
-        $select = 'a.id, a.project_id, a.action, a.detail, a.created_at, u.name AS user_name, p.name AS project_name';
+        $select = 'a.id, a.project_id, a.user_id, a.action, a.detail, a.created_at, u.name AS user_name, p.name AS project_name';
         $join_clients = $db->table_exists('clients') && schema_table_has_column($db, 'projects', 'client_id');
         if ($join_clients) {
             $select .= ', cl.company_name AS client_name';
@@ -607,7 +608,7 @@ if (!function_exists('my_works_daily_pulse_project_history_overall')) {
         $db->where('a.created_at <=', $to);
         data_scope_apply_project_scope($db, 'p');
         $db->order_by('a.created_at', 'DESC');
-        $db->limit(300);
+        $db->limit(2000);
         $rows = $db->get()->result();
 
         $out = array();
@@ -620,6 +621,7 @@ if (!function_exists('my_works_daily_pulse_project_history_overall')) {
 
             $out[] = array(
                 'title'        => 'Project Update',
+                'user_id'      => (int) $r->user_id,
                 'action'       => $action,
                 'detail'       => $detail,
                 'user_name'    => (string) ($r->user_name ?: ''),
@@ -642,7 +644,7 @@ if (!function_exists('my_works_daily_pulse_client_history_overall')) {
             return my_works_daily_pulse_trim_list(array());
         }
         $db->reset_query();
-        $db->select('a.id, a.client_id, a.action, a.new_value, a.created_at, u.name AS user_name, c.company_name AS client_name', false);
+        $db->select('a.id, a.client_id, a.user_id, a.action, a.new_value, a.created_at, u.name AS user_name, c.company_name AS client_name', false);
         $db->from('client_activity a');
         $db->join('clients c', 'c.id = a.client_id', 'inner');
         $db->join('users u', 'u.id = a.user_id', 'left');
@@ -656,7 +658,7 @@ if (!function_exists('my_works_daily_pulse_client_history_overall')) {
         }
         data_scope_apply_owner_or_assignee($db, $scopeCols);
         $db->order_by('a.created_at', 'DESC');
-        $db->limit(300);
+        $db->limit(2000);
         $rows = $db->get()->result();
 
         $out = array();
@@ -676,6 +678,7 @@ if (!function_exists('my_works_daily_pulse_client_history_overall')) {
 
             $out[] = array(
                 'title'        => 'Client Update',
+                'user_id'      => (int) $r->user_id,
                 'action'       => $action,
                 'detail'       => $detail,
                 'user_name'    => (string) ($r->user_name ?: ''),
@@ -689,11 +692,65 @@ if (!function_exists('my_works_daily_pulse_client_history_overall')) {
     }
 }
 
+if (!function_exists('my_works_daily_pulse_history_range')) {
+    /**
+     * Date range for the Updates tab. Empty or bad values fall back to the current week.
+     *
+     * @return array{0:string,1:string} from, to (Y-m-d)
+     */
+    function my_works_daily_pulse_history_range($from, $to, $week_start, $week_end)
+    {
+        $dates = array('from' => (string) $from, 'to' => (string) $to);
+        foreach ($dates as $key => $value) {
+            $d = DateTime::createFromFormat('!Y-m-d', $value);
+            if (!$d || $d->format('Y-m-d') !== $value) {
+                $dates[$key] = '';
+            }
+        }
+        $from = $dates['from'] !== '' ? $dates['from'] : $week_start;
+        $to = $dates['to'] !== '' ? $dates['to'] : $week_end;
+        if ($dates['to'] === '' && $from > $to) {
+            $to = date('Y-m-d');
+        }
+        if ($dates['from'] === '' && $from > $to) {
+            $from = $to;
+        }
+        if ($from > $to) {
+            $tmp = $from;
+            $from = $to;
+            $to = $tmp;
+        }
+        // Keep the page light: not more than 92 days at a time.
+        $min_from = date('Y-m-d', strtotime($to . ' -91 days'));
+        if ($from < $min_from) {
+            $from = $min_from;
+        }
+        return array($from, $to);
+    }
+}
+
+if (!function_exists('my_works_daily_pulse_history_by_user')) {
+    function my_works_daily_pulse_history_by_user(array $block, $user_id)
+    {
+        if ($user_id < 1) {
+            return $block;
+        }
+        $items = array();
+        foreach ($block['items'] as $item) {
+            if ($item['user_id'] === $user_id) {
+                $items[] = $item;
+            }
+        }
+        return my_works_daily_pulse_trim_list($items, 0);
+    }
+}
+
 if (!function_exists('my_works_build_daily_pulse')) {
     /**
+     * @param array $history_filters user_id, from, to - only for the three history lists
      * @return array
      */
-    function my_works_build_daily_pulse($db, $user_id, $can_view_all, $role_id = 0)
+    function my_works_build_daily_pulse($db, $user_id, $can_view_all, $role_id = 0, array $history_filters = array())
     {
         $CI =& get_instance();
         $CI->load->helper(array('schema_columns', 'my_works_access', 'hierarchy_filter'));
@@ -717,15 +774,46 @@ if (!function_exists('my_works_build_daily_pulse')) {
         $from = $week_start . ' 00:00:00';
         $to = $week_end . ' 23:59:59';
 
+        list($history_from, $history_to) = my_works_daily_pulse_history_range(
+            isset($history_filters['from']) ? $history_filters['from'] : '',
+            isset($history_filters['to']) ? $history_filters['to'] : '',
+            $week_start,
+            $week_end
+        );
+        $h_from = $history_from . ' 00:00:00';
+        $h_to = $history_to . ' 23:59:59';
+
         $project_history = my_works_daily_pulse_merge_history(
-            my_works_daily_pulse_project_history_overall($db, $from, $to),
-            my_works_daily_pulse_work_history($db, $from, $to, $can_view_all, $user_id, 'project')
+            my_works_daily_pulse_project_history_overall($db, $h_from, $h_to),
+            my_works_daily_pulse_work_history($db, $h_from, $h_to, $can_view_all, $user_id, 'project')
         );
         $client_history = my_works_daily_pulse_merge_history(
-            my_works_daily_pulse_client_history_overall($db, $from, $to),
-            my_works_daily_pulse_work_history($db, $from, $to, $can_view_all, $user_id, 'client'),
+            my_works_daily_pulse_client_history_overall($db, $h_from, $h_to),
+            my_works_daily_pulse_work_history($db, $h_from, $h_to, $can_view_all, $user_id, 'client'),
             true
         );
+        $adhoc_history = my_works_daily_pulse_work_history($db, $h_from, $h_to, $can_view_all, $user_id, 'adhoc');
+
+        // Employee options: users this login can already pick, plus whoever shows in "By".
+        $history_users = array();
+        foreach ($user_map as $uid => $u) {
+            if (!empty($u->name)) {
+                $history_users[(int) $uid] = (string) $u->name;
+            }
+        }
+        foreach (array($project_history, $client_history, $adhoc_history) as $block) {
+            foreach ($block['items'] as $item) {
+                if ($item['user_id'] > 0 && $item['user_name'] !== '') {
+                    $history_users[$item['user_id']] = $item['user_name'];
+                }
+            }
+        }
+        natcasesort($history_users);
+
+        $history_user_id = isset($history_filters['user_id']) ? (int) $history_filters['user_id'] : 0;
+        if (!isset($history_users[$history_user_id])) {
+            $history_user_id = 0;
+        }
 
         return array(
             'date'               => $today,
@@ -733,9 +821,13 @@ if (!function_exists('my_works_build_daily_pulse')) {
             'week_end'           => $week_end,
             'clients_added'      => my_works_daily_pulse_clients_added($db, $from, $to),
             'attendance'         => my_works_daily_pulse_attendance($db, $today, $user_map),
-            'project_history'    => $project_history,
-            'client_history'     => $client_history,
-            'adhoc_history'      => my_works_daily_pulse_work_history($db, $from, $to, $can_view_all, $user_id, 'adhoc'),
+            'project_history'    => my_works_daily_pulse_history_by_user($project_history, $history_user_id),
+            'client_history'     => my_works_daily_pulse_history_by_user($client_history, $history_user_id),
+            'adhoc_history'      => my_works_daily_pulse_history_by_user($adhoc_history, $history_user_id),
+            'history_users'      => $history_users,
+            'history_user_id'    => $history_user_id,
+            'history_from'       => $history_from,
+            'history_to'         => $history_to,
             'requirements_added' => my_works_daily_pulse_requirements($db, $from, $to),
             'defects_added'      => my_works_daily_pulse_defects($db, $from, $to),
             'overview_today'     => my_works_daily_pulse_overview_today($db, $can_view_all, $user_id),

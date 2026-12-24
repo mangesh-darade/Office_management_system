@@ -6,6 +6,17 @@ $week_start = isset($pulse['week_start']) ? $pulse['week_start'] : $pulse_date;
 $week_end = isset($pulse['week_end']) ? $pulse['week_end'] : $pulse_date;
 $date_label = date('D, M j', strtotime($week_start)) . ' – ' . date('D, M j, Y', strtotime($week_end));
 
+$updates_active = !empty($updates_active);
+$history_from = isset($pulse['history_from']) ? $pulse['history_from'] : $week_start;
+$history_to = isset($pulse['history_to']) ? $pulse['history_to'] : $week_end;
+$history_users = isset($pulse['history_users']) ? $pulse['history_users'] : array();
+$history_user_id = isset($pulse['history_user_id']) ? (int) $pulse['history_user_id'] : 0;
+if ($history_from === $week_start && $history_to === $week_end) {
+    $history_period = 'this week';
+} else {
+    $history_period = date('M j, Y', strtotime($history_from)) . ' – ' . date('M j, Y', strtotime($history_to));
+}
+
 if (!$embed) {
     $this->load->view('partials/header', array(
         'title' => 'Daily Pulse',
@@ -40,16 +51,16 @@ $pulse_count_badge = function ($total) {
 
   <ul class="nav nav-tabs mb-4 mw-pulse-tabs" id="pulseTabs" role="tablist" style="margin-top: 1.5rem;">
     <li class="nav-item" role="presentation">
-      <button class="nav-link active" id="pulse-summary-tab" data-bs-toggle="tab" data-bs-target="#pulse-summary" type="button" role="tab" aria-controls="pulse-summary" aria-selected="true">Summary</button>
+      <button class="nav-link<?php echo $updates_active ? '' : ' active'; ?>" id="pulse-summary-tab" data-bs-toggle="tab" data-bs-target="#pulse-summary" type="button" role="tab" aria-controls="pulse-summary" aria-selected="<?php echo $updates_active ? 'false' : 'true'; ?>">Summary</button>
     </li>
     <li class="nav-item" role="presentation">
-      <button class="nav-link" id="pulse-updates-tab" data-bs-toggle="tab" data-bs-target="#pulse-updates" type="button" role="tab" aria-controls="pulse-updates" aria-selected="false">Updates</button>
+      <button class="nav-link<?php echo $updates_active ? ' active' : ''; ?>" id="pulse-updates-tab" data-bs-toggle="tab" data-bs-target="#pulse-updates" type="button" role="tab" aria-controls="pulse-updates" aria-selected="<?php echo $updates_active ? 'true' : 'false'; ?>">Updates</button>
     </li>
   </ul>
 
   <div class="tab-content" id="pulseTabsContent">
-    <div class="tab-pane fade show active" id="pulse-summary" role="tabpanel" aria-labelledby="pulse-summary-tab">
-<div class="pulse-updates-wrapper" style="display:flex; flex-direction:column; gap:16px;">
+    <div class="tab-pane fade<?php echo $updates_active ? '' : ' show active'; ?>" id="pulse-summary" role="tabpanel" aria-labelledby="pulse-summary-tab">
+<div class="pulse-updates-wrapper mw-pulse-summary">
 
     <?php
       // "Attendance today" card is hidden for now; set true to show it again.
@@ -75,7 +86,7 @@ $pulse_count_badge = function ($total) {
           echo '</span>';
       };
     ?>
-    <div class="premium-card" style="width: 100%;">
+    <div class="premium-card mw-pulse-summary-wide">
       <div class="premium-card-header">
         <div class="premium-icon-box bg-light-green">
             <i class="bi bi bi-person-check"></i>
@@ -193,7 +204,7 @@ $pulse_count_badge = function ($total) {
     </div>
     <?php endif; ?>
     <?php $clients = $section('clients_added'); if ($clients !== null): ?>
-    <div class="premium-card" style="width: 100%;">
+    <div class="premium-card">
       <div class="premium-card-header">
         <div class="premium-icon-box bg-light-blue">
             <i class="bi bi bi-building"></i>
@@ -284,7 +295,7 @@ $pulse_count_badge = function ($total) {
     <?php endif; ?>
 
     <?php $ov = $section('overview_today'); if (is_array($ov)): ?>
-    <div class="premium-card" style="width: 100%;">
+    <div class="premium-card mw-pulse-summary-wide">
       <div class="premium-card-header">
         <div class="premium-icon-box bg-light-blue">
             <i class="bi bi bi-sunrise"></i>
@@ -335,11 +346,49 @@ $pulse_count_badge = function ($total) {
     <?php endif; ?>
   </div>
 </div>
-<div class="tab-pane fade" id="pulse-updates" role="tabpanel" aria-labelledby="pulse-updates-tab">
+<div class="tab-pane fade<?php echo $updates_active ? ' show active' : ''; ?>" id="pulse-updates" role="tabpanel" aria-labelledby="pulse-updates-tab">
       
 <style>
 .pulse-updates-wrapper {
     margin-top: 16px;
+}
+/* Summary tab: cards in a row share the full width and height, one column on phones */
+.mw-pulse-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+}
+.mw-pulse-summary > .premium-card {
+    flex: 1 1 280px;
+    min-width: 0;
+    height: auto;
+}
+.mw-pulse-summary > .mw-pulse-summary-wide {
+    flex-basis: 100%;
+}
+.mw-pulse-summary .premium-card-header {
+    margin-bottom: 8px;
+}
+.mw-pulse-summary .mw-pulse-list {
+    max-height: 20rem;
+}
+.mw-pulse-summary .mw-pulse-list li {
+    align-items: flex-start;
+    padding: 0.4rem 0;
+    font-size: 0.8rem;
+}
+/* Long titles wrap to two lines instead of one cut line */
+.mw-pulse-summary .mw-pulse-list .mw-pulse-item-primary {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+@media (max-width: 767.98px) {
+    .mw-pulse-summary .mw-pulse-list {
+        max-height: none;
+    }
 }
 .mw-pulse-cols--2 {
     gap: 24px;
@@ -483,27 +532,50 @@ $pulse_count_badge = function ($total) {
 }
 </style>
       <div class="pulse-updates-wrapper">
+        <form method="get" action="<?php echo site_url('my-works/daily-pulse'); ?>" class="row g-2 align-items-end mb-3">
+          <div class="col-sm-auto">
+            <label class="form-label small mb-1" for="pulseUser">Employee</label>
+            <select class="form-select form-select-sm" id="pulseUser" name="pulse_user">
+              <option value="0">All employees</option>
+              <?php foreach ($history_users as $uid => $name): ?>
+              <option value="<?php echo (int) $uid; ?>"<?php echo (int) $uid === $history_user_id ? ' selected' : ''; ?>><?php echo esc_view($name, ENT_QUOTES, 'UTF-8'); ?></option>
+              <?php endforeach; ?>
+            </select>
+          </div>
+          <div class="col-sm-auto">
+            <label class="form-label small mb-1" for="pulseFrom">From</label>
+            <input type="date" class="form-control form-control-sm" id="pulseFrom" name="pulse_from" value="<?php echo esc_view($history_from, ENT_QUOTES, 'UTF-8'); ?>">
+          </div>
+          <div class="col-sm-auto">
+            <label class="form-label small mb-1" for="pulseTo">To</label>
+            <input type="date" class="form-control form-control-sm" id="pulseTo" name="pulse_to" value="<?php echo esc_view($history_to, ENT_QUOTES, 'UTF-8'); ?>">
+          </div>
+          <div class="col-sm-auto">
+            <button type="submit" class="btn btn-sm btn-primary">Filter</button>
+            <a class="btn btn-sm btn-outline-secondary" href="<?php echo site_url('my-works/daily-pulse?pulse_user=0'); ?>">Reset</a>
+          </div>
+        </form>
         <div class="row g-3">
           <div class="col-lg-6 d-flex flex-column gap-3">
             <div>
               <?php $this->load->view('my_works/_pulse_history_card', array(
                   'page_size' => 10,
-                  'title' => 'Client History', 'subtitle' => 'Client updates this week', 'icon' => 'bi-building', 'color' => 'bg-light-blue',
+                  'title' => 'Client History', 'subtitle' => 'Client updates ' . $history_period, 'icon' => 'bi-building', 'color' => 'bg-light-blue',
                   'block' => $section('client_history'), 'first_column' => 'client', 'link_url' => site_url('clients'),
               )); ?>
             </div>
             <div class="pulse-history-half">
               <?php $this->load->view('my_works/_pulse_history_card', array(
                   'page_size' => 0,
-                  'title' => 'Project History', 'subtitle' => 'Project updates this week', 'icon' => 'bi-kanban', 'color' => 'bg-light-green',
+                  'title' => 'Project History', 'subtitle' => 'Project updates ' . $history_period, 'icon' => 'bi-kanban', 'color' => 'bg-light-green',
                   'block' => $section('project_history'), 'first_column' => 'project', 'link_url' => site_url('projects'),
               )); ?>
             </div>
           </div>
           <div class="col-lg-6">
             <?php $this->load->view('my_works/_pulse_history_card', array(
-                'page_size' => 0,
-                'title' => 'Ad hoc History', 'subtitle' => 'Ad hoc updates this week', 'icon' => 'bi-lightning', 'color' => 'bg-light-orange',
+                'page_size' => 25,
+                'title' => 'Ad hoc History', 'subtitle' => 'Ad hoc updates ' . $history_period, 'icon' => 'bi-lightning', 'color' => 'bg-light-orange',
                 'block' => $section('adhoc_history'), 'first_column' => '', 'link_url' => site_url('my-works'),
             )); ?>
           </div>

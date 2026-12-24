@@ -881,7 +881,7 @@ class Mcp_master extends CI_Controller
         }
         if (!empty($data['spent_hours']) && $data['spent_hours'] > 0 && $data['spent_hours'] <= 9999.99) {
             $this->load->helper('history_spent');
-            history_spent_save('tasks', $id, round($data['spent_hours'], 2));
+            history_spent_save('tasks', $id, round($data['spent_hours'], 2), (int) $data['task_id']);
         }
         $this->act('tasks', 'note', (int) $data['task_id'], 'History note added via MCP: ' . mb_substr($note, 0, 200));
         return $this->do_get($cfg, array('id' => $id));

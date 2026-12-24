@@ -3068,7 +3068,7 @@ class Tasks extends CI_Controller {
             'comment' => mb_substr($note, 0, 2000),
         ));
         history_attachment_save('tasks', $task_id, $activity_id, $picked);
-        history_spent_save('tasks', $activity_id, $spent);
+        history_spent_save('tasks', $activity_id, $spent, $task_id);
         $this->load->helper('activity');
         log_activity('tasks', 'note', $task_id, mb_substr($note, 0, 120));
 
