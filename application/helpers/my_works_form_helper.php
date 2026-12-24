@@ -484,6 +484,10 @@ if (!function_exists('my_works_validate_payload')) {
         if ($client_project === false) {
             return false;
         }
+        if (!$is_edit && $client_project['client_id'] === null && $client_project['project_id'] === null) {
+            $CI->session->set_flashdata('error', 'Select a Client or a Project.');
+            return false;
+        }
         $CI->load->helper('types');
         $work_type = module_type_validate_code($CI->input->post('work_type'), 'my_works', true);
         if ($work_type === false) {
@@ -595,6 +599,19 @@ if (!function_exists('my_works_validate_quick_payload')) {
         }
         $details = my_works_sanitize_details_html($CI->input->post('details'));
 
+        $client_project = my_works_validate_client_project(
+            $CI->db,
+            (int) $CI->input->post('client_id'),
+            (int) $CI->input->post('project_id')
+        );
+        if ($client_project === false) {
+            return false;
+        }
+        if ($client_project['client_id'] === null && $client_project['project_id'] === null) {
+            $CI->session->set_flashdata('error', 'Select a Client or a Project.');
+            return false;
+        }
+
         $CI->load->helper('estimate_hours');
         $est = estimate_hours_parse($CI->input->post('estimate_hours'));
         if ($est === false) {
@@ -614,8 +631,8 @@ if (!function_exists('my_works_validate_quick_payload')) {
             'url'         => null,
             'due_date'    => null,
             'estimate_hours' => $est,
-            'client_id'   => null,
-            'project_id'  => null,
+            'client_id'   => $client_project['client_id'],
+            'project_id'  => $client_project['project_id'],
             'work_type'   => null,
             'closing_comment' => null,
         );
@@ -631,6 +648,8 @@ if (!function_exists('my_works_flash_quick_add_old')) {
             'details'     => $CI->input->post('details'),
             'created_for' => $CI->input->post('created_for'),
             'estimate_hours' => $CI->input->post('estimate_hours'),
+            'client_id'   => $CI->input->post('client_id'),
+            'project_id'  => $CI->input->post('project_id'),
         ));
     }
 }

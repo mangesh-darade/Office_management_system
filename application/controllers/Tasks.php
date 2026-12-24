@@ -163,6 +163,12 @@ class Tasks extends CI_Controller {
                 }
             }
             
+            if ($project_id < 1) {
+                $this->session->set_flashdata('error', 'Select a Project.');
+                redirect('tasks/create');
+                return;
+            }
+            
             // Cache field list once — avoids multiple DB roundtrips and safely handles un-migrated schemas
             $task_fields = $this->db->list_fields('tasks');
 
@@ -1216,6 +1222,11 @@ class Tasks extends CI_Controller {
                 return $this->output->set_content_type('application/json')
                     ->set_output(json_encode(array('success' => false, 'error' => 'Invalid client.')));
             }
+        }
+
+        if ($client_id < 1 && $project_id < 1) {
+            return $this->output->set_content_type('application/json')
+                ->set_output(json_encode(array('success' => false, 'error' => 'Select a Client or a Project.')));
         }
 
         $assignee_ids = multi_assignees_normalize_ids($this->input->post('assigned_to'));

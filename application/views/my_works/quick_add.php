@@ -103,6 +103,14 @@ $back_url = site_url($redirect_path);
               </select>
               <div class="form-text d-none d-md-block">Type to search. Click <strong>×</strong> on a tag to remove that user. First selected is primary.</div>
 
+              <div class="row g-2 mt-1">
+                <?php $this->load->view('my_works/_client_project', array(
+                  'curClient' => (int) $field('client_id', 0),
+                  'curProject' => (int) $field('project_id', 0),
+                  'col_class' => 'col-12',
+                )); ?>
+              </div>
+
               <label class="form-label fw-semibold mt-3" for="mw-qa-estimate-hours">Estimate (hrs)</label>
               <input type="number" name="estimate_hours" id="mw-qa-estimate-hours" class="form-control" min="0" max="9999.99" step="0.01"
                      value="<?php

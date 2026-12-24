@@ -650,6 +650,9 @@ class My_works extends CI_Controller
         $this->load->view('my_works/quick_add', array(
             'item'   => $old ? (object) $old : null,
             'users'  => $this->_assignable_users(),
+            'clients' => my_works_clients_for_dropdown($this->db),
+            'projects' => my_works_projects_for_dropdown($this->db),
+            'projects_have_client' => schema_table_has_column($this->db, 'projects', 'client_id'),
             'scope'  => $this->_scope_context(),
             'redirect' => $redirect,
         ));
@@ -1295,6 +1298,10 @@ class My_works extends CI_Controller
 
         $client_id = (int) $this->input->post('client_id');
         $project_id = (int) $this->input->post('project_id');
+        if ($client_id < 1 && $project_id < 1) {
+            return $this->output->set_content_type('application/json')
+                ->set_output(json_encode(array('success' => false, 'error' => 'Select a Client or a Project.')));
+        }
         $client_name = '';
         $project_name = '';
         if ($client_id > 0) {

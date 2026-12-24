@@ -191,22 +191,22 @@ if (!$embed) {
 <template id="mwOverviewInlineRowTpl">
 <tr class="mw-overview-grid-inline-row">
   <td>
-    <select class="form-select form-select-sm mw-overview-inline-client" aria-label="Client">
+    <div class="d-flex align-items-center gap-1"><select class="form-select form-select-sm mw-overview-inline-client" aria-label="Client">
       <option value="">Client</option>
       <?php foreach ($grid_clients as $cl): ?>
         <?php if (!is_object($cl) || !isset($cl->id)) { continue; } ?>
         <option value="<?php echo (int) $cl->id; ?>"><?php echo esc_view(isset($cl->company_name) ? (string) $cl->company_name : ''); ?></option>
       <?php endforeach; ?>
-    </select>
+    </select><span class="text-danger" title="Client or Project is required">*</span></div>
   </td>
   <td>
-    <select class="form-select form-select-sm mw-overview-inline-project" aria-label="Project">
+    <div class="d-flex align-items-center gap-1"><select class="form-select form-select-sm mw-overview-inline-project" aria-label="Project">
       <option value="">Project</option>
       <?php foreach ($grid_projects as $pr): ?>
         <?php if (!is_object($pr) || !isset($pr->id)) { continue; } ?>
         <option value="<?php echo (int) $pr->id; ?>" data-client-id="<?php echo isset($pr->client_id) ? (int) $pr->client_id : 0; ?>"><?php echo esc_view(isset($pr->name) ? (string) $pr->name : ''); ?></option>
       <?php endforeach; ?>
-    </select>
+    </select><span class="text-danger" title="Client or Project is required">*</span></div>
   </td>
   <td><input type="text" class="form-control form-control-sm mw-overview-inline-title" maxlength="255" placeholder="Task title" aria-label="Task title"></td>
   <td class="text-muted text-nowrap"><?php echo esc_view($grid_self_label !== '' ? $grid_self_label : '—'); ?></td>
@@ -508,6 +508,15 @@ if (!$embed) {
       }
       var cfg = window.mwOverviewGridCfg || {};
       var clientSel = row.querySelector('.mw-overview-inline-client');
+      if (section !== 'project' && !(clientSel && clientSel.value) && !projectId) {
+        if (!opts.quiet) {
+          window.alert('Select a Client or a Project.');
+          if (clientSel) {
+            clientSel.focus();
+          }
+        }
+        return;
+      }
       var body = new URLSearchParams();
       body.set('title', title);
       body.set('client_id', clientSel ? (clientSel.value || '') : '');
