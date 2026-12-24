@@ -131,6 +131,14 @@ $this->load->view('partials/header', array(
 .task-st-progress { --st-c: #2563eb; --st-bg: #eff6ff; }
 .task-st-done { --st-c: #16a34a; --st-bg: #f0fdf4; }
 .task-st-blocked { --st-c: #dc2626; --st-bg: #fef2f2; }
+.defect-view-simple .defect-view-toolbar { flex-wrap: wrap; }
+.defect-view-simple .defect-view-heading { flex: 1 1 12rem; }
+/* tasks.css stacks every button group on small screens; status buttons stay in wrapping rows. */
+.task-view-status .btn-group { display: flex; flex-direction: row; flex-wrap: wrap; width: auto; gap: 0.3rem; }
+.task-view-status .btn-group > .btn { flex: 0 0 auto; margin: 0; border-radius: 0.375rem !important; }
+@media (max-width: 991.98px) {
+  .task-view-status { order: 1; width: 100%; margin-left: 0 !important; }
+}
 </style>
 <script>
 (function () {
@@ -370,7 +378,9 @@ function updateTaskStatus(status) {
     .then(function(data) {
       if (data.ok) {
         showNotification('Task status updated', 'success');
-        setTimeout(function() { location.reload(); }, 700);
+        setTimeout(function() {
+          if (window.omsRecordUrl) { window.omsRecordReload(); } else { location.reload(); }
+        }, 700);
       } else if (data.need_actual_hours && window.omsActualHours) {
         window.omsActualHours.prompt({ estimate: estimate }).then(function (hours) {
           if (hours === null) { return; }

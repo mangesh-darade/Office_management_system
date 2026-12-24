@@ -209,6 +209,7 @@
 </div>
 
 <?php if ($can_add) { $this->load->view('my_works/_new_modal'); } ?>
+<?php $this->load->view('my_works/_record_modal'); ?>
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {

@@ -55,7 +55,8 @@
     return plyrInstance;
   }
 
-  document.addEventListener('DOMContentLoaded', function () {
+  // The Second Brain record popup calls this again after it inserts a record.
+  window.mwInitMediaPreview = function () {
     var modalEl = document.getElementById('mwMediaPreviewModal');
     if (!modalEl || typeof bootstrap === 'undefined') {
       return;
@@ -134,7 +135,10 @@
 
     modalEl.addEventListener('hidden.bs.modal', resetMedia);
 
-    document.addEventListener('click', function (e) {
+    if (window.mwMediaPlayClick) {
+      document.removeEventListener('click', window.mwMediaPlayClick);
+    }
+    window.mwMediaPlayClick = function (e) {
       var btn = e.target.closest('.mw-media-play-btn');
       if (!btn) {
         return;
@@ -195,6 +199,13 @@
           audioEl.play().catch(function () { /* ignore */ });
         }
       }
-    });
-  });
+    };
+    document.addEventListener('click', window.mwMediaPlayClick);
+  };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', window.mwInitMediaPreview);
+  } else {
+    window.mwInitMediaPreview();
+  }
 })();

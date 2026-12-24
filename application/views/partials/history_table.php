@@ -106,6 +106,11 @@ $has_spent_col = !empty($history_rows) && isset($history_rows[0]['spent']);
 </div>
 <script>
 (function () {
+  // Record popup loads this again: keep one set of document listeners.
+  if (window.omsBindHistory) {
+    document.addEventListener('DOMContentLoaded', window.omsBindHistory);
+    return;
+  }
   // Stop files the server would drop, before the note is sent. Capture phase runs before the AJAX submit.
   document.addEventListener('submit', function (e) {
     var input = e.target.querySelector ? e.target.querySelector('input[name="attachments[]"]') : null;

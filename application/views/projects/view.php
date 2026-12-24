@@ -1125,6 +1125,12 @@
   }
 
   toggle.addEventListener('change', function () {
+    if (window.omsRecordUrl) {
+      var popupUrl = new URL(window.omsRecordUrl, window.location.origin);
+      popupUrl.searchParams.set('complete_view', this.checked ? '1' : '0');
+      window.omsRecordOpen(popupUrl.pathname + popupUrl.search);
+      return;
+    }
     var params = new URLSearchParams(window.location.search);
     if (this.checked) {
       params.set('complete_view', '1');
@@ -1147,7 +1153,9 @@
         params.delete('complete_view');
       }
       var qs = params.toString();
-      history.replaceState(null, '', window.location.pathname + (qs ? '?' + qs : ''));
+      if (!window.omsRecordUrl) {
+        history.replaceState(null, '', window.location.pathname + (qs ? '?' + qs : ''));
+      }
       updateToggleVisibility(tabId);
     });
   });

@@ -38,6 +38,8 @@ foreach ($records as $r) {
 </style>
 <script>
 (function () {
+  if (window.omsStatusQuickBound) { return; }
+  window.omsStatusQuickBound = true;
   var csrfName = <?php echo json_encode($this->security->get_csrf_token_name()); ?>;
   var csrfHash = <?php echo json_encode($this->security->get_csrf_hash()); ?>;
 
@@ -62,7 +64,7 @@ foreach ($records as $r) {
         sel.setAttribute('data-current', sel.value);
         var opt = sel.options[sel.selectedIndex];
         sel.style.setProperty('--st-c', (opt && opt.getAttribute('data-color')) || '#64748b');
-        return fetch(window.location.href, { credentials: 'same-origin' }).then(function (res) { return res.text(); }).then(function (html) {
+        return fetch(window.omsRecordUrl || window.location.href, { credentials: 'same-origin' }).then(function (res) { return res.text(); }).then(function (html) {
           var doc = new DOMParser().parseFromString(html, 'text/html');
           swap(doc, 'details');
           swap(doc, 'history');

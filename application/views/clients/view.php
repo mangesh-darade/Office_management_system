@@ -1548,7 +1548,11 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   }
 
-  document.addEventListener('submit', function (e) {
+  // Record popup runs this again: replace the earlier listener instead of adding one more.
+  if (window.omsClientHistorySubmit) {
+    document.removeEventListener('submit', window.omsClientHistorySubmit);
+  }
+  window.omsClientHistorySubmit = function (e) {
     var form = e.target;
     if (!form || form.id !== 'clientHistoryAddForm') { return; }
     if (window.tinymce && tinymce.get('clientHistoryNote')) {
@@ -1579,7 +1583,8 @@ document.addEventListener('DOMContentLoaded', function () {
         bindClientHistoryGrid();
       })
       .catch(function () { window.location.reload(); });
-  });
+  };
+  document.addEventListener('submit', window.omsClientHistorySubmit);
 
   function bindClientHistoryGrid() {
     var grid = document.getElementById('clientHistoryGrid');
@@ -1630,6 +1635,9 @@ document.addEventListener('DOMContentLoaded', function () {
       }
       if (tab === 'history') {
         initClientHistoryEditor();
+      }
+      if (window.omsRecordUrl) {
+        return;
       }
       try {
         var url = new URL(window.location.href);
