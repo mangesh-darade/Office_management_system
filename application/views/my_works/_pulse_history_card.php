@@ -30,9 +30,11 @@ foreach ($items as $row) {
         <tr>
           <?php if ($first_column !== ''): ?><th><?php echo $columns[$first_column]; ?></th><?php endif; ?>
           <th>Update</th>
+          <?php if ($first_column !== ''): ?>
           <th>Action</th>
           <th>By</th>
           <th>Time</th>
+          <?php endif; ?>
         </tr>
       </thead>
       <?php foreach ($records as $record_url => $updates): ?>
@@ -51,8 +53,42 @@ foreach ($items as $row) {
             <?php if ($row['project_name'] !== ''): ?>
             <div class="small text-muted"><?php echo esc_view($row['project_name'], ENT_QUOTES, 'UTF-8'); ?></div>
             <?php endif; ?>
+            <?php // A task card has no Client column, so name the client here. ?>
+            <?php if ($first_column === '' && $row['client_name'] !== ''): ?>
+            <div class="small text-muted">Client: <?php echo esc_view($row['client_name'], ENT_QUOTES, 'UTF-8'); ?></div>
+            <?php endif; ?>
           </td>
         </tr>
+        <?php if ($first_column === ''): // Task card: the history of each task as points. ?>
+        <tr data-href="<?php echo $url; ?>">
+          <td colspan="4" class="pt-0">
+            <ul class="small text-muted mb-0 ps-3" style="overflow-wrap:anywhere;">
+              <?php foreach ($updates as $update): ?>
+              <?php
+                // Numbered notes (1. .. 2. ..) become points, as on the task History tab.
+                $split = '/\s*;\s*/';
+                if (preg_match('/(^|\s)1\.\s.*\s2\.\s/s', $update['full_text'])) {
+                    $split = '/\s*;\s*|\s+(?=\d{1,2}\.\s)/';
+                }
+                $parts = preg_split($split, $update['full_text'], -1, PREG_SPLIT_NO_EMPTY);
+              ?>
+              <li class="mb-1">
+                <span class="fw-semibold"><?php echo esc_view(date('M j, H:i', strtotime($update['at'])) . ', ' . $update['user_name'], ENT_QUOTES, 'UTF-8'); ?></span>:
+                <?php if (count($parts) > 1): ?>
+                <ul class="list-unstyled mb-0">
+                  <?php foreach ($parts as $part): ?>
+                  <li><?php echo esc_view($part, ENT_QUOTES, 'UTF-8'); ?></li>
+                  <?php endforeach; ?>
+                </ul>
+                <?php else: ?>
+                <?php echo esc_view(implode('', $parts), ENT_QUOTES, 'UTF-8'); ?>
+                <?php endif; ?>
+              </li>
+              <?php endforeach; ?>
+            </ul>
+          </td>
+        </tr>
+        <?php else: ?>
         <?php foreach ($updates as $update): ?>
         <?php
           $action_lower = strtolower($update['action']);
@@ -69,6 +105,7 @@ foreach ($items as $row) {
           <td class="small text-nowrap text-muted"><?php echo esc_view(date('M j, H:i', strtotime($update['at'])), ENT_QUOTES, 'UTF-8'); ?></td>
         </tr>
         <?php endforeach; ?>
+        <?php endif; ?>
       </tbody>
       <?php endforeach; ?>
     </table>

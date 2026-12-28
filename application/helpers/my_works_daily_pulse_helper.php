@@ -41,32 +41,15 @@ if (!function_exists('my_works_daily_pulse_short_text')) {
     /**
      * Editor HTML to one short plain line.
      */
-    function my_works_daily_pulse_short_text($value)
+    function my_works_daily_pulse_short_text($value, $max = 160)
     {
         $text = str_replace('<', ' <', (string) $value);
         $text = html_entity_decode(strip_tags($text), ENT_QUOTES, 'UTF-8');
         $text = trim(preg_replace('/[\s\x{00A0}]+/u', ' ', $text));
-        if (mb_strlen($text) > 160) {
-            $text = mb_substr($text, 0, 160) . '...';
+        if (mb_strlen($text) > $max) {
+            $text = mb_substr($text, 0, $max) . '...';
         }
         return $text;
-    }
-}
-
-if (!function_exists('my_works_daily_pulse_merge_history')) {
-    /**
-     * Two history lists in one, newest first; client name first when $by_client.
-     */
-    function my_works_daily_pulse_merge_history(array $first, array $second, $by_client = false)
-    {
-        $items = array_merge($first['items'], $second['items']);
-        usort($items, function ($a, $b) use ($by_client) {
-            if ($by_client && strcasecmp($a['client_name'], $b['client_name']) !== 0) {
-                return strcasecmp($a['client_name'], $b['client_name']);
-            }
-            return strcmp($b['at'], $a['at']);
-        });
-        return my_works_daily_pulse_trim_list($items, 0);
     }
 }
 
@@ -327,12 +310,9 @@ if (!function_exists('my_works_daily_pulse_attendance')) {
 
 if (!function_exists('my_works_daily_pulse_work_history')) {
     /**
-     * Work activity history for Daily Pulse.
-     * Split (no double-count): project = project_id>0; client = client_id>0 AND no project; adhoc = no project and no client.
-     *
-     * @param string $mode project|client|adhoc
+     * Task activity history for Daily Pulse: every task the login can see.
      */
-    function my_works_daily_pulse_work_history($db, $from, $to, $can_view_all, $user_id, $mode)
+    function my_works_daily_pulse_work_history($db, $from, $to, $can_view_all, $user_id)
     {
         $CI =& get_instance();
         $CI->load->helper(array('my_works_access', 'schema_columns', 'multi_assignee'));
@@ -343,10 +323,6 @@ if (!function_exists('my_works_daily_pulse_work_history')) {
         $has_assignee = schema_table_has_column($db, 'tasks', 'assigned_to');
         $join_projects = $has_project && $db->table_exists('projects');
         $join_clients = $has_client && $db->table_exists('clients');
-
-        if ($mode === 'client' && !$has_client) {
-            return my_works_daily_pulse_trim_list(array());
-        }
 
         $select = 'a.id, a.task_id AS work_id, a.action, a.old_value, a.new_value, a.created_at, a.user_id, w.title, u.name AS user_name';
         if ($has_project) {
@@ -387,41 +363,9 @@ if (!function_exists('my_works_daily_pulse_work_history')) {
         $db->where('a.created_at >=', $from);
         $db->where('a.created_at <=', $to);
 
-        // Prefer project | client-only | pure adhoc (mutually exclusive).
-        if ($mode === 'project') {
-            if ($has_project) {
-                $db->where('w.project_id >', 0);
-            } else {
-                return my_works_daily_pulse_trim_list(array());
-            }
-        } elseif ($mode === 'client') {
-            $db->where('w.client_id >', 0);
-            if ($has_project) {
-                $db->group_start()
-                    ->where('w.project_id IS NULL', null, false)
-                    ->or_where('w.project_id', 0)
-                    ->group_end();
-            }
-        } elseif ($mode === 'adhoc') {
-            // adhoc: no project and no client
-            if ($has_project) {
-                $db->group_start()
-                    ->where('w.project_id IS NULL', null, false)
-                    ->or_where('w.project_id', 0)
-                    ->group_end();
-            }
-            if ($has_client) {
-                $db->group_start()
-                    ->where('w.client_id IS NULL', null, false)
-                    ->or_where('w.client_id', 0)
-                    ->group_end();
-            }
-        }
-        // else ($mode === 'all'): no extra filter — fetch all activity types
-
         my_works_apply_list_scope($db, $can_view_all, $user_id);
         $db->order_by('a.created_at', 'DESC');
-        $db->limit(2000);
+        $db->limit(6000);
         $rows = $db->get()->result();
 
         // A new or re-assigned task also counts for the people it is assigned to (Employee filter).
@@ -457,6 +401,10 @@ if (!function_exists('my_works_daily_pulse_work_history')) {
             }
             $full = $CI->Task_model->format_activity_detail($r);
             $detail = my_works_daily_pulse_short_text($full);
+            // Nothing to read, for example an edit that stored only field names.
+            if ($detail === '') {
+                continue;
+            }
             // The same point by the same person on a task is listed once (rows come newest first).
             // Full text and user in the key: the Employee filter runs after this.
             $key = (int) $r->work_id . '|' . (int) $r->user_id . '|' . $r->action . '|' . $full;
@@ -471,6 +419,8 @@ if (!function_exists('my_works_daily_pulse_work_history')) {
                 'title'        => (string) ($r->title ?: ''),
                 'action'       => (string) ($r->action ?: ''),
                 'detail'       => $detail,
+                // Line breaks of a note become ';' so the card can show each line as a point.
+                'full_text'    => my_works_daily_pulse_short_text(preg_replace('#<br\s*/?>|</p>|</li>|\R#i', ';', $full), 2000),
                 'user_name'    => (string) ($r->user_name ?: ''),
                 'project_name' => (string) (isset($r->project_name) ? $r->project_name : ''),
                 'client_name'  => (string) (isset($r->client_name) ? $r->client_name : ''),
@@ -731,6 +681,13 @@ if (!function_exists('my_works_daily_pulse_client_history_overall')) {
                 'url'          => site_url('clients/view/' . (int) $r->client_id),
             );
         }
+        // Client name A to Z, newest update first inside one client.
+        usort($out, function ($a, $b) {
+            if (strcasecmp($a['client_name'], $b['client_name']) !== 0) {
+                return strcasecmp($a['client_name'], $b['client_name']);
+            }
+            return strcmp($b['at'], $a['at']);
+        });
         return my_works_daily_pulse_trim_list($out, 0);
     }
 }
@@ -827,18 +784,10 @@ if (!function_exists('my_works_build_daily_pulse')) {
         $h_from = $history_from . ' 00:00:00';
         $h_to = $history_to . ' 23:59:59';
 
-        // Project History lists updates made on the project itself, not on its tasks.
+        // Project and Client History list updates made on the record itself; all task updates are in Ad hoc History.
         $project_history = my_works_daily_pulse_project_history_overall($db, $h_from, $h_to);
-        $client_history = my_works_daily_pulse_merge_history(
-            my_works_daily_pulse_client_history_overall($db, $h_from, $h_to),
-            my_works_daily_pulse_work_history($db, $h_from, $h_to, $can_view_all, $user_id, 'client'),
-            true
-        );
-        // Ad hoc History lists every task that is not client-only, so project tasks are seen too.
-        $adhoc_history = my_works_daily_pulse_merge_history(
-            my_works_daily_pulse_work_history($db, $h_from, $h_to, $can_view_all, $user_id, 'adhoc'),
-            my_works_daily_pulse_work_history($db, $h_from, $h_to, $can_view_all, $user_id, 'project')
-        );
+        $client_history = my_works_daily_pulse_client_history_overall($db, $h_from, $h_to);
+        $adhoc_history = my_works_daily_pulse_work_history($db, $h_from, $h_to, $can_view_all, $user_id);
 
         // Employee options: users this login can already pick, plus whoever shows in "By".
         $history_users = array();

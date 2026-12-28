@@ -587,7 +587,7 @@ $pulse_count_badge = function ($total) {
           <div class="col-lg-6">
             <?php $this->load->view('my_works/_pulse_history_card', array(
                 'page_size' => 25,
-                'title' => 'Ad hoc History', 'subtitle' => 'Ad hoc and project task updates ' . $history_period, 'icon' => 'bi-lightning', 'color' => 'bg-light-orange',
+                'title' => 'Ad hoc History', 'subtitle' => 'All task updates ' . $history_period, 'icon' => 'bi-lightning', 'color' => 'bg-light-orange',
                 'block' => $section('adhoc_history'), 'first_column' => '', 'link_url' => site_url('my-works'),
             )); ?>
           </div>
