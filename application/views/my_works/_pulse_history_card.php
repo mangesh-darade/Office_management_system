@@ -30,11 +30,10 @@ foreach ($items as $row) {
         <tr>
           <?php if ($first_column !== ''): ?><th><?php echo $columns[$first_column]; ?></th><?php endif; ?>
           <th>Update</th>
-          <?php if ($first_column !== ''): ?>
-          <th>Action</th>
+          <?php if ($first_column !== ''): ?><th>Action</th><?php endif; ?>
           <th>By</th>
-          <th>Time</th>
-          <?php endif; ?>
+          <th><?php echo $first_column !== '' ? 'Time' : 'Date'; ?></th>
+          <?php if ($first_column === ''): ?><th>Status</th><?php endif; ?>
         </tr>
       </thead>
       <?php foreach ($records as $record_url => $updates): ?>
@@ -48,7 +47,7 @@ foreach ($items as $row) {
           <?php if ($first_column !== ''): ?>
           <td class="fw-semibold" rowspan="<?php echo count($updates) + 1; ?>"><?php echo esc_view($row[$first_column . '_name'] ?: '-', ENT_QUOTES, 'UTF-8'); ?></td>
           <?php endif; ?>
-          <td colspan="4" class="border-0 pb-0">
+          <td colspan="<?php echo $first_column !== '' ? 4 : 3; ?>" class="border-0 pb-0">
             <a href="<?php echo $url; ?>" class="premium-title-link"><?php echo esc_view($row['title'], ENT_QUOTES, 'UTF-8'); ?></a>
             <?php if ($row['project_name'] !== ''): ?>
             <div class="small text-muted"><?php echo esc_view($row['project_name'], ENT_QUOTES, 'UTF-8'); ?></div>
@@ -58,54 +57,48 @@ foreach ($items as $row) {
             <div class="small text-muted">Client: <?php echo esc_view($row['client_name'], ENT_QUOTES, 'UTF-8'); ?></div>
             <?php endif; ?>
           </td>
-        </tr>
-        <?php if ($first_column === ''): // Task card: the history of each task as points. ?>
-        <tr data-href="<?php echo $url; ?>">
-          <td colspan="4" class="pt-0">
-            <ul class="small text-muted mb-0 ps-3" style="overflow-wrap:anywhere;">
-              <?php foreach ($updates as $update): ?>
-              <?php
-                // Numbered notes (1. .. 2. ..) become points, as on the task History tab.
-                $split = '/\s*;\s*/';
-                if (preg_match('/(^|\s)1\.\s.*\s2\.\s/s', $update['full_text'])) {
-                    $split = '/\s*;\s*|\s+(?=\d{1,2}\.\s)/';
-                }
-                $parts = preg_split($split, $update['full_text'], -1, PREG_SPLIT_NO_EMPTY);
-              ?>
-              <li class="mb-1">
-                <span class="fw-semibold"><?php echo esc_view(date('M j, H:i', strtotime($update['at'])) . ', ' . $update['user_name'], ENT_QUOTES, 'UTF-8'); ?></span>:
-                <?php if (count($parts) > 1): ?>
-                <ul class="list-unstyled mb-0">
-                  <?php foreach ($parts as $part): ?>
-                  <li><?php echo esc_view($part, ENT_QUOTES, 'UTF-8'); ?></li>
-                  <?php endforeach; ?>
-                </ul>
-                <?php else: ?>
-                <?php echo esc_view(implode('', $parts), ENT_QUOTES, 'UTF-8'); ?>
-                <?php endif; ?>
-              </li>
-              <?php endforeach; ?>
-            </ul>
+          <?php if ($first_column === ''): // The task's status, once for all its history. ?>
+          <td rowspan="<?php echo count($updates) + 1; ?>" class="align-top">
+            <?php $status_color = esc_view($row['status_color'], ENT_QUOTES, 'UTF-8'); ?>
+            <span class="premium-badge text-nowrap" style="color:<?php echo $status_color; ?>;background:<?php echo $status_color; ?>1a;"><?php echo esc_view($row['status'], ENT_QUOTES, 'UTF-8'); ?></span>
           </td>
+          <?php endif; ?>
         </tr>
-        <?php else: ?>
         <?php foreach ($updates as $update): ?>
-        <?php
-          $action_lower = strtolower($update['action']);
-          $badge_class = 'badge-gray-light';
-          if (strpos($action_lower, 'add') !== false || strpos($action_lower, 'create') !== false) $badge_class = 'badge-success-light';
-          elseif (strpos($action_lower, 'updat') !== false || strpos($action_lower, 'edit') !== false) $badge_class = 'badge-info-light';
-          elseif (strpos($action_lower, 'delet') !== false || strpos($action_lower, 'remov') !== false) $badge_class = 'badge-warning-light';
-          elseif (strpos($action_lower, 'note') !== false || strpos($action_lower, 'comment') !== false) $badge_class = 'badge-purple-light';
-        ?>
-        <tr data-href="<?php echo $url; ?>">
+        <?php // A task's history row opens a popup with the whole entry; other rows open the record. ?>
+        <tr <?php echo $first_column === '' ? 'class="pulse-history-row" title="Click to view full details"' : 'data-href="' . $url . '"'; ?>>
+          <?php if ($first_column === ''): ?>
+          <?php
+            // Numbered notes (1. .. 2. ..) become points, and keep a ';' inside a sentence.
+            $split = '/\s*;\s*|\n/';
+            if (preg_match('/(^|\s)1\.\s.*\s2\.\s/s', $update['full_text'])) {
+                $split = '/\n|\s+(?=\d{1,2}\.\s)/';
+            }
+            $parts = preg_split($split, $update['full_text'], -1, PREG_SPLIT_NO_EMPTY);
+          ?>
+          <td class="small text-muted" style="overflow-wrap:anywhere;">
+            <div class="pulse-history-full">
+              <?php foreach ($parts as $part): ?>
+              <div><?php echo esc_view($part, ENT_QUOTES, 'UTF-8'); ?></div>
+              <?php endforeach; ?>
+            </div>
+          </td>
+          <?php else: ?>
+          <?php
+            $action_lower = strtolower($update['action']);
+            $badge_class = 'badge-gray-light';
+            if (strpos($action_lower, 'add') !== false || strpos($action_lower, 'create') !== false) $badge_class = 'badge-success-light';
+            elseif (strpos($action_lower, 'updat') !== false || strpos($action_lower, 'edit') !== false) $badge_class = 'badge-info-light';
+            elseif (strpos($action_lower, 'delet') !== false || strpos($action_lower, 'remov') !== false) $badge_class = 'badge-warning-light';
+            elseif (strpos($action_lower, 'note') !== false || strpos($action_lower, 'comment') !== false) $badge_class = 'badge-purple-light';
+          ?>
           <td class="small text-muted" style="overflow-wrap:anywhere;"><?php echo esc_view($update['detail'], ENT_QUOTES, 'UTF-8'); ?></td>
           <td><span class="premium-badge <?php echo $badge_class; ?>"><?php echo esc_view($update['action'], ENT_QUOTES, 'UTF-8'); ?></span></td>
+          <?php endif; ?>
           <td class="small"><?php echo esc_view($update['user_name'], ENT_QUOTES, 'UTF-8'); ?></td>
           <td class="small text-nowrap text-muted"><?php echo esc_view(date('M j, H:i', strtotime($update['at'])), ENT_QUOTES, 'UTF-8'); ?></td>
         </tr>
         <?php endforeach; ?>
-        <?php endif; ?>
       </tbody>
       <?php endforeach; ?>
     </table>

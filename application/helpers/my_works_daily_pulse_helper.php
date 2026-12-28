@@ -315,7 +315,7 @@ if (!function_exists('my_works_daily_pulse_work_history')) {
     function my_works_daily_pulse_work_history($db, $from, $to, $can_view_all, $user_id)
     {
         $CI =& get_instance();
-        $CI->load->helper(array('my_works_access', 'schema_columns', 'multi_assignee'));
+        $CI->load->helper(array('my_works', 'my_works_status', 'my_works_access', 'schema_columns', 'multi_assignee'));
         $CI->load->model('Task_model');
 
         $has_project = schema_table_has_column($db, 'tasks', 'project_id');
@@ -324,7 +324,7 @@ if (!function_exists('my_works_daily_pulse_work_history')) {
         $join_projects = $has_project && $db->table_exists('projects');
         $join_clients = $has_client && $db->table_exists('clients');
 
-        $select = 'a.id, a.task_id AS work_id, a.action, a.old_value, a.new_value, a.created_at, a.user_id, w.title, u.name AS user_name';
+        $select = 'a.id, a.task_id AS work_id, a.action, a.old_value, a.new_value, a.created_at, a.user_id, w.title, w.status AS task_status, u.name AS user_name';
         if ($has_project) {
             $select .= ', w.project_id';
         }
@@ -412,6 +412,14 @@ if (!function_exists('my_works_daily_pulse_work_history')) {
                 continue;
             }
             $seen[$key] = true;
+            // One line per line of the note; the card shows each as a point.
+            $lines = array();
+            foreach (preg_split('#<br\s*/?>|</p>|</li>|[\r\n]+#i', $full) as $line) {
+                $line = my_works_daily_pulse_short_text($line, 2000);
+                if ($line !== '') {
+                    $lines[] = $line;
+                }
+            }
             $out[] = array(
                 'work_id'      => (int) $r->work_id,
                 'user_id'      => (int) $r->user_id,
@@ -419,8 +427,9 @@ if (!function_exists('my_works_daily_pulse_work_history')) {
                 'title'        => (string) ($r->title ?: ''),
                 'action'       => (string) ($r->action ?: ''),
                 'detail'       => $detail,
-                // Line breaks of a note become ';' so the card can show each line as a point.
-                'full_text'    => my_works_daily_pulse_short_text(preg_replace('#<br\s*/?>|</p>|</li>|\R#i', ';', $full), 2000),
+                'full_text'    => implode("\n", $lines),
+                'status'       => my_works_status_label((string) $r->task_status),
+                'status_color' => my_works_status_hex_color((string) $r->task_status),
                 'user_name'    => (string) ($r->user_name ?: ''),
                 'project_name' => (string) (isset($r->project_name) ? $r->project_name : ''),
                 'client_name'  => (string) (isset($r->client_name) ? $r->client_name : ''),

@@ -452,6 +452,14 @@ $pulse_count_badge = function ($total) {
     max-height: 340px;
     overflow-y: auto;
 }
+/* A history entry shows two lines; the click opens all of it. */
+.pulse-history-row { cursor: pointer; }
+.pulse-history-full {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
 .pulse-history-half .premium-table thead th {
     position: sticky;
     top: 0;
@@ -595,10 +603,47 @@ $pulse_count_badge = function ($total) {
       </div>
     </div>
   </div>
+<div class="modal fade" id="pulseHistoryModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+    <div class="modal-content">
+      <div class="modal-header py-2 px-3">
+        <div>
+          <h6 class="modal-title mb-1" id="pulseHmTitle"></h6>
+          <div class="small text-muted" id="pulseHmMeta"></div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body small" id="pulseHmBody"></div>
+    </div>
+  </div>
+</div>
 </div>
 
 <script>
 (function() {
+    // The popup moves to <body> when opened; drop the one left by an earlier load of this tab.
+    var oldPopup = document.querySelector('body > #pulseHistoryModal');
+    if (oldPopup) {
+        oldPopup.remove();
+    }
+    if (!window.pulseHistoryBound) {
+        window.pulseHistoryBound = true;
+        document.addEventListener('click', function(e) {
+            var row = e.target.closest('.pulse-history-row');
+            var popup = document.getElementById('pulseHistoryModal');
+            if (!row || !popup) {
+                return;
+            }
+            if (popup.parentNode !== document.body) {
+                document.body.appendChild(popup);
+            }
+            popup.querySelector('#pulseHmTitle').textContent = row.closest('tbody').querySelector('.premium-title-link').textContent;
+            popup.querySelector('#pulseHmMeta').textContent = row.cells[2].textContent.trim() + ', ' + row.cells[1].textContent.trim();
+            popup.querySelector('#pulseHmBody').innerHTML = row.querySelector('.pulse-history-full').innerHTML;
+            bootstrap.Modal.getOrCreateInstance(popup).show();
+        });
+    }
+
     document.querySelectorAll('.premium-card[data-page-size]').forEach(function(card) {
         // One tbody per record, so a record's updates stay on one page.
         var rows = card.querySelectorAll('tbody');
