@@ -335,11 +335,12 @@ if (!function_exists('my_works_daily_pulse_work_history')) {
     function my_works_daily_pulse_work_history($db, $from, $to, $can_view_all, $user_id, $mode)
     {
         $CI =& get_instance();
-        $CI->load->helper(array('my_works_access', 'schema_columns'));
+        $CI->load->helper(array('my_works_access', 'schema_columns', 'multi_assignee'));
         $CI->load->model('Task_model');
 
         $has_project = schema_table_has_column($db, 'tasks', 'project_id');
         $has_client = schema_table_has_column($db, 'tasks', 'client_id');
+        $has_assignee = schema_table_has_column($db, 'tasks', 'assigned_to');
         $join_projects = $has_project && $db->table_exists('projects');
         $join_clients = $has_client && $db->table_exists('clients');
 
@@ -353,6 +354,9 @@ if (!function_exists('my_works_daily_pulse_work_history')) {
         }
         if ($has_client) {
             $select .= ', w.client_id';
+        }
+        if ($has_assignee) {
+            $select .= ', w.assigned_to';
         }
         if ($join_projects) {
             $select .= ', p.name AS project_name';
@@ -420,9 +424,37 @@ if (!function_exists('my_works_daily_pulse_work_history')) {
         $db->limit(2000);
         $rows = $db->get()->result();
 
+        // A new or re-assigned task also counts for the people it is assigned to (Employee filter).
+        $task_ids = array();
+        foreach ($rows as $r) {
+            if ($r->action === 'created' || $r->action === 'assigned') {
+                $task_ids[] = (int) $r->work_id;
+            }
+        }
+        $assignee_map = multi_assignees_ids_map('task_assignees', 'task_id', $task_ids);
+
         $out = array();
         $seen = array();
         foreach ($rows as $r) {
+            $assignee_ids = array();
+            if ($r->action === 'created' || $r->action === 'assigned') {
+                $new = json_decode((string) $r->new_value, true);
+                if (isset($new['assignee_ids'])) {
+                    // Who held the task when this entry was written.
+                    $assignee_ids = array_map('intval', (array) $new['assignee_ids']);
+                } elseif ($r->action === 'assigned' && is_int($new)) {
+                    // An MCP re-assign stores the new assignee's id.
+                    $assignee_ids = array($new);
+                } else {
+                    // Older entries have no stored assignee: use the current ones.
+                    if (isset($assignee_map[(int) $r->work_id])) {
+                        $assignee_ids = $assignee_map[(int) $r->work_id];
+                    }
+                    if ($has_assignee && (int) $r->assigned_to > 0) {
+                        $assignee_ids[] = (int) $r->assigned_to;
+                    }
+                }
+            }
             $full = $CI->Task_model->format_activity_detail($r);
             $detail = my_works_daily_pulse_short_text($full);
             // The same point by the same person on a task is listed once (rows come newest first).
@@ -435,6 +467,7 @@ if (!function_exists('my_works_daily_pulse_work_history')) {
             $out[] = array(
                 'work_id'      => (int) $r->work_id,
                 'user_id'      => (int) $r->user_id,
+                'assignee_ids' => $assignee_ids,
                 'title'        => (string) ($r->title ?: ''),
                 'action'       => (string) ($r->action ?: ''),
                 'detail'       => $detail,
@@ -747,7 +780,8 @@ if (!function_exists('my_works_daily_pulse_history_by_user')) {
         }
         $items = array();
         foreach ($block['items'] as $item) {
-            if ($item['user_id'] === $user_id) {
+            $assignee_ids = isset($item['assignee_ids']) ? $item['assignee_ids'] : array();
+            if ($item['user_id'] === $user_id || in_array($user_id, $assignee_ids, true)) {
                 $items[] = $item;
             }
         }
@@ -800,7 +834,11 @@ if (!function_exists('my_works_build_daily_pulse')) {
             my_works_daily_pulse_work_history($db, $h_from, $h_to, $can_view_all, $user_id, 'client'),
             true
         );
-        $adhoc_history = my_works_daily_pulse_work_history($db, $h_from, $h_to, $can_view_all, $user_id, 'adhoc');
+        // Ad hoc History lists every task that is not client-only, so project tasks are seen too.
+        $adhoc_history = my_works_daily_pulse_merge_history(
+            my_works_daily_pulse_work_history($db, $h_from, $h_to, $can_view_all, $user_id, 'adhoc'),
+            my_works_daily_pulse_work_history($db, $h_from, $h_to, $can_view_all, $user_id, 'project')
+        );
 
         // Employee options: users this login can already pick, plus whoever shows in "By".
         $history_users = array();

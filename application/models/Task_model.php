@@ -45,6 +45,15 @@ class Task_model extends CI_Model {
         if (!in_array($action, $allowed, true)) {
             $action = 'updated';
         }
+        // Keep who held the task at this moment, so a later re-assign does not move this entry.
+        if (($action === 'created' || $action === 'assigned') && ($new_value === null || is_array($new_value))) {
+            $this->load->helper('multi_assignee');
+            $map = multi_assignees_ids_map('task_assignees', 'task_id', array((int) $task_id));
+            if (!empty($map[(int) $task_id])) {
+                $new_value = (array) $new_value;
+                $new_value['assignee_ids'] = $map[(int) $task_id];
+            }
+        }
         $old_json = null;
         $new_json = null;
         if ($old_value !== null) {

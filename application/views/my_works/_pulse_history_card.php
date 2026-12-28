@@ -48,8 +48,7 @@ foreach ($items as $row) {
           <?php endif; ?>
           <td colspan="4" class="border-0 pb-0">
             <a href="<?php echo $url; ?>" class="premium-title-link"><?php echo esc_view($row['title'], ENT_QUOTES, 'UTF-8'); ?></a>
-            <?php // Client work can carry a project. ?>
-            <?php if ($first_column === 'client' && $row['project_name'] !== ''): ?>
+            <?php if ($row['project_name'] !== ''): ?>
             <div class="small text-muted"><?php echo esc_view($row['project_name'], ENT_QUOTES, 'UTF-8'); ?></div>
             <?php endif; ?>
           </td>
