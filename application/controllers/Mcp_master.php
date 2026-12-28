@@ -335,10 +335,12 @@ class Mcp_master extends CI_Controller
                     $tools[] = $this->tool_def($key . '_get', 'Get one ' . $label . ' by id.', $id_schema, true);
                 } elseif ($action === 'create') {
                     $create_text = 'Create a ' . $label . '.';
+                    $create_required = $required;
                     if ($key === 'tasks' || $key === 'my_works') {
-                        $create_text .= ' Needs project_id or client_id.';
+                        $create_text .= ' project_id is required. Every time, ask the user which client the task is for and send client_id; never guess it. Leave client_id out only if the user says there is no client.';
+                        $create_required[] = 'project_id';
                     }
-                    $tools[] = $this->tool_def($key . '_create', $create_text, array('type' => 'object', 'properties' => $props, 'required' => $required), false);
+                    $tools[] = $this->tool_def($key . '_create', $create_text, array('type' => 'object', 'properties' => $props, 'required' => $create_required), false);
                 } elseif ($action === 'update') {
                     $tools[] = $this->tool_def($key . '_update', 'Update a ' . $label . ' (send id and only the fields to change).', array('type' => 'object', 'properties' => $update_props, 'required' => array('id')), false);
                 } elseif ($action === 'soft_delete') {
@@ -796,11 +798,8 @@ class Mcp_master extends CI_Controller
         if (!empty($cfg['soft'])) {
             $data[$cfg['soft']['col']] = $cfg['soft']['live'];
         }
-        if (($master === 'tasks' || $master === 'my_works') && empty($data['project_id']) && empty($data['client_id'])) {
-            throw new InvalidArgumentException('Send project_id or client_id: a task needs a Client or a Project.');
-        }
         if (($master === 'tasks' || $master === 'my_works') && empty($data['project_id'])) {
-            $data['project_id'] = 0;
+            throw new InvalidArgumentException('project_id is required: a task needs a Project.');
         }
         if (($master === 'tasks' || $master === 'my_works') && isset($data['status']) && $this->is_closed_status($data['status'])) {
             $data['completed_at'] = $now;
@@ -854,18 +853,13 @@ class Mcp_master extends CI_Controller
             $data = array('can_access' => isset($data['can_access']) ? $data['can_access'] : $row['can_access']);
         }
         $check = array_merge($row, $data);
-        // Older tasks without both stay editable; an update may not clear the last one.
-        if (($master === 'tasks' || $master === 'my_works')
-            && (array_key_exists('project_id', $data) || array_key_exists('client_id', $data))
-            && empty($check['project_id']) && empty($check['client_id'])) {
-            throw new InvalidArgumentException('A task needs a Client or a Project.');
+        // Older tasks without a project stay editable; an update may not clear it.
+        if (($master === 'tasks' || $master === 'my_works') && array_key_exists('project_id', $data) && empty($data['project_id'])) {
+            throw new InvalidArgumentException('A task needs a Project.');
         }
         $this->check_unique($cfg, $check, $id);
         $this->check_refs($data);
         $this->check_status_code($cfg, $data);
-        if (($master === 'tasks' || $master === 'my_works') && array_key_exists('project_id', $data) && empty($data['project_id'])) {
-            $data['project_id'] = 0;
-        }
         if (($master === 'tasks' || $master === 'my_works') && array_key_exists('status', $data)) {
             // A finished task keeps its first completion date.
             if (!$this->is_closed_status($data['status'])) {
