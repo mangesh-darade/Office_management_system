@@ -464,6 +464,32 @@ $pulse_count_badge = function ($total) {
     position: sticky;
     top: 0;
 }
+.pulse-sort {
+    border: 0;
+    background: none;
+    padding: 0;
+    font: inherit;
+    color: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+}
+.pulse-sort::after { content: '\2195'; margin-left: 4px; opacity: 0.4; }
+[aria-sort="ascending"] > .pulse-sort::after { content: '\2191'; opacity: 1; }
+[aria-sort="descending"] > .pulse-sort::after { content: '\2193'; opacity: 1; }
+.pulse-list-head {
+    background: #f8fafc;
+    color: #64748b;
+    font-weight: 600;
+    text-transform: uppercase;
+    font-size: 0.65rem;
+    letter-spacing: 0.05em;
+    border-radius: 6px;
+    position: sticky;
+    top: 0;
+}
+.pulse-list-by { width: 7rem; flex-shrink: 0; }
+.pulse-list-count { width: 4.5rem; flex-shrink: 0; text-align: right; }
+.pulse-list-date { width: 6rem; flex-shrink: 0; }
 .premium-table {
     width: 100%;
     border-collapse: separate;
@@ -632,12 +658,20 @@ $pulse_count_badge = function ($total) {
             var toggle = e.target.closest('.pulse-history-toggle');
             if (toggle) {
                 var open = toggle.getAttribute('aria-expanded') !== 'true';
-                toggle.closest('tbody').querySelectorAll('.pulse-history-row').forEach(function(historyRow) {
-                    historyRow.classList.toggle('d-none', !open);
+                // One record: a tbody in a table, an li in the project list.
+                var group = toggle.closest('[data-sort-date]');
+                group.querySelectorAll('.pulse-history-detail').forEach(function(detail) {
+                    detail.classList.toggle('d-none', !open);
                 });
                 // Open history sits close under its title, without a line between them.
-                toggle.closest('td').classList.toggle('border-0', open);
-                toggle.closest('td').classList.toggle('pb-0', open);
+                group.querySelectorAll('tr:first-child td:not([rowspan])').forEach(function(cell) {
+                    cell.classList.toggle('border-0', open);
+                    cell.classList.toggle('pb-0', open);
+                });
+                // The open rows name who and when, so the title row hides its copy.
+                group.querySelectorAll('.pulse-history-latest').forEach(function(latest) {
+                    latest.classList.toggle('invisible', open);
+                });
                 toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
                 toggle.setAttribute('aria-label', open ? 'Hide history' : 'Show history');
                 toggle.setAttribute('title', open ? 'Hide history' : 'Show history');
@@ -682,9 +716,36 @@ $pulse_count_badge = function ($total) {
                 showPage(parseInt(btn.getAttribute('data-page'), 10));
             });
         });
+        // A sorted list starts again from page 1.
+        card.addEventListener('pulse-sorted', function() {
+            rows = card.querySelectorAll('tbody');
+            showPage(-page);
+        });
         if (pages > 0) {
             showPage(0);
         }
+    });
+
+    // Header click sorts the whole list of a history card, not only the page on screen.
+    document.querySelectorAll('.premium-card .pulse-sort').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            var card = btn.closest('.premium-card');
+            var key = 'data-sort-' + btn.getAttribute('data-sort');
+            var head = btn.parentNode;
+            var ascending = head.getAttribute('aria-sort') !== 'ascending';
+            // One group per record: a tbody in a table, an li in the project list.
+            Array.prototype.slice.call(card.querySelectorAll('[data-sort-date]')).sort(function(a, b) {
+                var result = a.getAttribute(key).localeCompare(b.getAttribute(key), undefined, { sensitivity: 'base', numeric: true });
+                return ascending ? result : -result;
+            }).forEach(function(group) {
+                group.parentNode.appendChild(group);
+            });
+            head.parentNode.querySelectorAll('[aria-sort]').forEach(function(cell) {
+                cell.removeAttribute('aria-sort');
+            });
+            head.setAttribute('aria-sort', ascending ? 'ascending' : 'descending');
+            card.dispatchEvent(new Event('pulse-sorted'));
+        });
     });
 
     // Employee and date filters apply on change. The wait lets a typed date finish.
