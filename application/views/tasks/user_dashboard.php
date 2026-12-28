@@ -400,7 +400,13 @@ if (!$embed) {
           echo '</div>';
       }
 
-      echo '<table' . ($table_id !== '' ? ' id="' . esc_view($table_id, ENT_QUOTES, 'UTF-8') . '"' : '') . ' class="' . esc_view($table_class, ENT_QUOTES, 'UTF-8') . ' team-dash-items-table" data-can-add="' . ($allow_add ? '1' : '0') . '" data-show-client-project="' . ($show_client_project ? '1' : '0') . '" data-show-created-at="' . ($show_created_at ? '1' : '0') . '" data-show-act="' . ($show_act ? '1' : '0') . '">';
+      // Full list opens with the newest Created At first.
+      $order_attr = '';
+      if ($is_full && $show_created_at) {
+          $created_col = $show_client_project ? 5 : 3;
+          $order_attr = ' data-order=\'[[' . $created_col . ',"desc"]]\'';
+      }
+      echo '<table' . ($table_id !== '' ? ' id="' . esc_view($table_id, ENT_QUOTES, 'UTF-8') . '"' : '') . ' class="' . esc_view($table_class, ENT_QUOTES, 'UTF-8') . ' team-dash-items-table"' . $order_attr . ' data-can-add="' . ($allow_add ? '1' : '0') . '" data-show-client-project="' . ($show_client_project ? '1' : '0') . '" data-show-created-at="' . ($show_created_at ? '1' : '0') . '" data-show-act="' . ($show_act ? '1' : '0') . '">';
       echo '<thead><tr>';
       // Full: Client, Project, Task, Created By, Date, Created At, Est Hrs, Status
       if ($show_client_project) {
@@ -433,17 +439,21 @@ if (!$embed) {
           $item_status = isset($item['status']) ? (string) $item['status'] : 'pending';
           $item_label = isset($item['status_label']) ? (string) $item['status_label'] : ucfirst(str_replace('_', ' ', $item_status));
           $item_date = isset($item['date']) ? (string) $item['date'] : '—';
+          $item_date_sort = 0;
           if ($item_date !== '' && $item_date !== '—') {
               $parsed = strtotime($item_date);
               if ($parsed) {
                   $item_date = date('d M', $parsed);
+                  $item_date_sort = $parsed;
               }
           }
           $item_created_at = '';
+          $item_created_sort = 0;
           if (!empty($item['created_at'])) {
               $cat_ts = strtotime((string) $item['created_at']);
               if ($cat_ts) {
                   $item_created_at = date('d M Y', $cat_ts);
+                  $item_created_sort = $cat_ts;
               }
           }
           $item_created_by = isset($item['created_by_name']) ? trim((string) $item['created_by_name']) : '';
@@ -484,11 +494,11 @@ if (!$embed) {
             <?php if ($show_created_at): ?>
             <td class="text-nowrap text-muted" style="font-size:0.75rem;" title="<?php echo esc_view($item_created_by !== '' ? $item_created_by : '—', ENT_QUOTES, 'UTF-8'); ?>"><?php echo esc_view($item_created_by !== '' ? $item_created_by : '—'); ?></td>
             <?php endif; ?>
-            <td>
+            <td data-order="<?php echo (int) $item_date_sort; ?>">
               <span class="project-dash-date" title="<?php echo esc_view($item_date, ENT_QUOTES, 'UTF-8'); ?>"><?php echo esc_view($item_date); ?></span>
             </td>
             <?php if ($show_created_at): ?>
-            <td class="text-nowrap text-muted" style="font-size:0.75rem;"><?php echo esc_view($item_created_at !== '' ? $item_created_at : '—'); ?></td>
+            <td class="text-nowrap text-muted" style="font-size:0.75rem;" data-order="<?php echo (int) $item_created_sort; ?>"><?php echo esc_view($item_created_at !== '' ? $item_created_at : '—'); ?></td>
             <?php endif; ?>
             <td class="text-end text-nowrap project-dash-est" title="Estimate (hrs)"><?php echo esc_view($item_est); ?></td>
             <?php if ($show_act): ?>
@@ -762,8 +772,8 @@ if (!$embed) {
   </td>
   <td><input type="text" class="form-control form-control-sm team-dash-inline-title" maxlength="500" placeholder="Title" aria-label="Task title"></td>
   <td class="text-muted team-dash-inline-created-by-cell" style="font-size:0.75rem;">—</td>
-  <td><span class="project-dash-date text-muted">—</span></td>
-  <td class="text-muted team-dash-inline-created-cell" style="font-size:0.75rem;">—</td>
+  <td data-order="0"><span class="project-dash-date text-muted">—</span></td>
+  <td class="text-muted team-dash-inline-created-cell" style="font-size:0.75rem;" data-order="9999999999">—</td>
   <td class="text-end text-nowrap project-dash-est text-muted">—</td>
   <td class="text-end text-nowrap project-dash-act text-muted">—</td>
   <td class="text-nowrap">
@@ -926,18 +936,20 @@ if (!$embed) {
       var createdBy = data.created_by_name ? String(data.created_by_name) : '—';
       html += '<td class="text-muted" style="font-size:0.75rem;" title="' + escapeHtml(createdBy) + '">' + escapeHtml(createdBy) + '</td>';
     }
-    html += '<td><span class="project-dash-date">—</span></td>';
+    html += '<td data-order="0"><span class="project-dash-date">—</span></td>';
     if (showCreatedAt) {
       var createdAt = '—';
+      var createdSort = 0;
       if (data.created_at) {
         var catTs = Date.parse(String(data.created_at).replace(/-/g, '/'));
         if (!isNaN(catTs)) {
           var d = new Date(catTs);
           var months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
           createdAt = ('0' + d.getDate()).slice(-2) + ' ' + months[d.getMonth()] + ' ' + d.getFullYear();
+          createdSort = Math.floor(catTs / 1000);
         }
       }
-      html += '<td class="text-muted" style="font-size:0.75rem;">' + escapeHtml(createdAt) + '</td>';
+      html += '<td class="text-muted" style="font-size:0.75rem;" data-order="' + createdSort + '">' + escapeHtml(createdAt) + '</td>';
     }
     html += '<td class="text-end text-nowrap project-dash-est">—</td>';
     if ($table && $table.length && $table.attr('data-show-act') === '1') {
