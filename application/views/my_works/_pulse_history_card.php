@@ -47,15 +47,22 @@ foreach ($items as $row) {
           <?php if ($first_column !== ''): ?>
           <td class="fw-semibold" rowspan="<?php echo count($updates) + 1; ?>"><?php echo esc_view($row[$first_column . '_name'] ?: '-', ENT_QUOTES, 'UTF-8'); ?></td>
           <?php endif; ?>
-          <td colspan="<?php echo $first_column !== '' ? 4 : 3; ?>" class="border-0 pb-0">
-            <a href="<?php echo $url; ?>" class="premium-title-link"><?php echo esc_view($row['title'], ENT_QUOTES, 'UTF-8'); ?></a>
-            <?php if ($row['project_name'] !== ''): ?>
-            <div class="small text-muted"><?php echo esc_view($row['project_name'], ENT_QUOTES, 'UTF-8'); ?></div>
-            <?php endif; ?>
-            <?php // A task card has no Client column, so name the client here. ?>
-            <?php if ($first_column === '' && $row['client_name'] !== ''): ?>
-            <div class="small text-muted">Client: <?php echo esc_view($row['client_name'], ENT_QUOTES, 'UTF-8'); ?></div>
-            <?php endif; ?>
+          <td colspan="<?php echo $first_column !== '' ? 4 : 3; ?>"<?php echo $first_column !== '' ? ' class="border-0 pb-0"' : ''; ?>>
+            <div class="d-flex align-items-start gap-1">
+              <?php if ($first_column === ''): // Task history starts closed; the arrow opens it. ?>
+              <button type="button" class="btn btn-sm btn-link text-secondary py-0 px-1 pulse-history-toggle" aria-expanded="false" aria-label="Show history" title="Show history"><i class="bi bi-chevron-right"></i></button>
+              <?php endif; ?>
+              <div>
+                <a href="<?php echo $url; ?>" class="premium-title-link"><?php echo esc_view($row['title'], ENT_QUOTES, 'UTF-8'); ?></a>
+                <?php if ($row['project_name'] !== ''): ?>
+                <div class="small text-muted"><?php echo esc_view($row['project_name'], ENT_QUOTES, 'UTF-8'); ?></div>
+                <?php endif; ?>
+                <?php // A task card has no Client column, so name the client here. ?>
+                <?php if ($first_column === '' && $row['client_name'] !== ''): ?>
+                <div class="small text-muted">Client: <?php echo esc_view($row['client_name'], ENT_QUOTES, 'UTF-8'); ?></div>
+                <?php endif; ?>
+              </div>
+            </div>
           </td>
           <?php if ($first_column === ''): // The task's status, once for all its history. ?>
           <td rowspan="<?php echo count($updates) + 1; ?>" class="align-top">
@@ -66,7 +73,7 @@ foreach ($items as $row) {
         </tr>
         <?php foreach ($updates as $update): ?>
         <?php // A task's history row opens a popup with the whole entry; other rows open the record. ?>
-        <tr <?php echo $first_column === '' ? 'class="pulse-history-row" title="Click to view full details"' : 'data-href="' . $url . '"'; ?>>
+        <tr <?php echo $first_column === '' ? 'class="pulse-history-row d-none" title="Click to view full details"' : 'data-href="' . $url . '"'; ?>>
           <?php if ($first_column === ''): ?>
           <?php
             // Numbered notes (1. .. 2. ..) become points, and keep a ';' inside a sentence.

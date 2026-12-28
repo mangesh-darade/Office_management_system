@@ -629,6 +629,21 @@ $pulse_count_badge = function ($total) {
     if (!window.pulseHistoryBound) {
         window.pulseHistoryBound = true;
         document.addEventListener('click', function(e) {
+            var toggle = e.target.closest('.pulse-history-toggle');
+            if (toggle) {
+                var open = toggle.getAttribute('aria-expanded') !== 'true';
+                toggle.closest('tbody').querySelectorAll('.pulse-history-row').forEach(function(historyRow) {
+                    historyRow.classList.toggle('d-none', !open);
+                });
+                // Open history sits close under its title, without a line between them.
+                toggle.closest('td').classList.toggle('border-0', open);
+                toggle.closest('td').classList.toggle('pb-0', open);
+                toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+                toggle.setAttribute('aria-label', open ? 'Hide history' : 'Show history');
+                toggle.setAttribute('title', open ? 'Hide history' : 'Show history');
+                toggle.querySelector('i').className = open ? 'bi bi-chevron-down' : 'bi bi-chevron-right';
+                return;
+            }
             var row = e.target.closest('.pulse-history-row');
             var popup = document.getElementById('pulseHistoryModal');
             if (!row || !popup) {
