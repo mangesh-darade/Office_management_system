@@ -334,7 +334,11 @@ class Mcp_master extends CI_Controller
                 } elseif ($action === 'get') {
                     $tools[] = $this->tool_def($key . '_get', 'Get one ' . $label . ' by id.', $id_schema, true);
                 } elseif ($action === 'create') {
-                    $tools[] = $this->tool_def($key . '_create', 'Create a ' . $label . '.', array('type' => 'object', 'properties' => $props, 'required' => $required), false);
+                    $create_text = 'Create a ' . $label . '.';
+                    if ($key === 'tasks' || $key === 'my_works') {
+                        $create_text .= ' Needs project_id or client_id.';
+                    }
+                    $tools[] = $this->tool_def($key . '_create', $create_text, array('type' => 'object', 'properties' => $props, 'required' => $required), false);
                 } elseif ($action === 'update') {
                     $tools[] = $this->tool_def($key . '_update', 'Update a ' . $label . ' (send id and only the fields to change).', array('type' => 'object', 'properties' => $update_props, 'required' => array('id')), false);
                 } elseif ($action === 'soft_delete') {
@@ -792,6 +796,9 @@ class Mcp_master extends CI_Controller
         if (!empty($cfg['soft'])) {
             $data[$cfg['soft']['col']] = $cfg['soft']['live'];
         }
+        if (($master === 'tasks' || $master === 'my_works') && empty($data['project_id']) && empty($data['client_id'])) {
+            throw new InvalidArgumentException('Send project_id or client_id: a task needs a Client or a Project.');
+        }
         if (($master === 'tasks' || $master === 'my_works') && empty($data['project_id'])) {
             $data['project_id'] = 0;
         }
@@ -847,6 +854,12 @@ class Mcp_master extends CI_Controller
             $data = array('can_access' => isset($data['can_access']) ? $data['can_access'] : $row['can_access']);
         }
         $check = array_merge($row, $data);
+        // Older tasks without both stay editable; an update may not clear the last one.
+        if (($master === 'tasks' || $master === 'my_works')
+            && (array_key_exists('project_id', $data) || array_key_exists('client_id', $data))
+            && empty($check['project_id']) && empty($check['client_id'])) {
+            throw new InvalidArgumentException('A task needs a Client or a Project.');
+        }
         $this->check_unique($cfg, $check, $id);
         $this->check_refs($data);
         $this->check_status_code($cfg, $data);

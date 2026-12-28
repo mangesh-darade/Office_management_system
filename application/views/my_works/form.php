@@ -344,7 +344,7 @@
 
             <div class="col-12 col-md-6">
 
-              <label class="form-label fw-semibold">Client</label>
+              <label class="form-label fw-semibold">Client <span class="text-danger">*</span></label>
 
               <select name="client_id" id="mw-client-select" class="form-select" <?php echo empty($clients) ? 'disabled' : ''; ?>>
 
@@ -368,7 +368,7 @@
 
             <div class="col-12 col-md-6">
 
-              <label class="form-label fw-semibold">Project</label>
+              <label class="form-label fw-semibold">Project <span class="text-danger">*</span></label>
 
               <select name="project_id" id="mw-project-select" class="form-select" <?php echo empty($projects) ? 'disabled' : ''; ?>>
 
@@ -629,7 +629,16 @@
   initFormEditor();
   var form = document.getElementById('mw-work-form');
   if (form) {
-    form.addEventListener('submit', function () {
+    form.addEventListener('submit', function (e) {
+      // Checked here too, so a refused save does not lose what was typed.
+      var client = document.getElementById('mw-client-select');
+      var project = document.getElementById('mw-project-select');
+      if (client && project && !(client.value > 0) && !(project.value > 0)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        alert('Select a Client or a Project.');
+        return;
+      }
       if (window.tinymce && tinymce.get('mw-form-details')) {
         tinymce.get('mw-form-details').save();
       }

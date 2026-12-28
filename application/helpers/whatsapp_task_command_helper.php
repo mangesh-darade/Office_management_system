@@ -209,7 +209,6 @@ if (!function_exists('whatsapp_task_help_reply')) {
             . "status <task id>\n"
             . "\nWith your secret code:\n"
             . "<code> ADD <project id> | <title> | <hours>\n"
-            . "<code> ADHOC <title>\n"
             . "<code> WORK <project id> | <title>\n"
             . "<code> WORKDONE <work id>\n"
             . "<code> DONE <task id> <hours>";
@@ -338,19 +337,21 @@ if (!function_exists('whatsapp_write_command')) {
             return;
         }
 
-        if ($command === 'ADHOC' || $command === 'WORK') {
-            $project_id = 0;
-            $title = $args;
-            if ($command === 'WORK') {
-                $project_id = isset($parts[0]) ? (int) $parts[0] : 0;
-                $title = isset($parts[1]) ? $parts[1] : '';
-                if ($project_id < 1 || !whatsapp_user_can_use_project($user, $project_id)) {
-                    whatsapp_task_command_reply($phone, 'Format: <code> WORK <project id> | <title> (project not found for you)');
-                    return;
-                }
+        if ($command === 'ADHOC') {
+            // Every work item needs a project, so ad hoc work is not taken any more.
+            whatsapp_task_command_reply($phone, 'ADHOC is off. Send: <code> WORK <project id> | <title>');
+            return;
+        }
+
+        if ($command === 'WORK') {
+            $project_id = isset($parts[0]) ? (int) $parts[0] : 0;
+            $title = isset($parts[1]) ? $parts[1] : '';
+            if ($project_id < 1 || !whatsapp_user_can_use_project($user, $project_id)) {
+                whatsapp_task_command_reply($phone, 'Format: <code> WORK <project id> | <title> (project not found for you)');
+                return;
             }
             if ($title === '' || mb_strlen($title) > 255) {
-                whatsapp_task_command_reply($phone, 'Format: <code> ADHOC <title>');
+                whatsapp_task_command_reply($phone, 'Format: <code> WORK <project id> | <title>');
                 return;
             }
             $CI->load->helper('my_works_status');
@@ -360,7 +361,7 @@ if (!function_exists('whatsapp_write_command')) {
                 'created_by' => (int) $user->id,
                 'created_for' => (int) $user->id,
                 'status' => my_works_status_default_code(),
-                'project_id' => $project_id > 0 ? $project_id : null,
+                'project_id' => $project_id,
             ));
             if ($work_id < 1) {
                 whatsapp_task_command_reply($phone, 'Could not create the work item.');

@@ -484,7 +484,7 @@ if (!function_exists('my_works_validate_payload')) {
         if ($client_project === false) {
             return false;
         }
-        if (!$is_edit && $client_project['client_id'] === null && $client_project['project_id'] === null) {
+        if ($client_project['client_id'] === null && $client_project['project_id'] === null) {
             $CI->session->set_flashdata('error', 'Select a Client or a Project.');
             return false;
         }
