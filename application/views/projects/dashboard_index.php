@@ -358,9 +358,9 @@ if ($embed) {
   #pdTabOther:checked ~ .project-dash-grid [data-group="ongoing"] { display: none !important; }
   </style>
   <input type="radio" class="btn-check" name="pd_group" id="pdTabOngoing" checked>
-  <label class="btn btn-outline-primary btn-sm rounded-pill px-3 mb-2" for="pdTabOngoing">Ongoing</label>
+  <label class="btn btn-outline-primary btn-sm rounded-pill px-3 mb-2" for="pdTabOngoing">Ongoing (<span data-count-group="ongoing"><?php echo (int) $group_counts['ongoing']; ?></span>)</label>
   <input type="radio" class="btn-check" name="pd_group" id="pdTabOther">
-  <label class="btn btn-outline-primary btn-sm rounded-pill px-3 mb-2" for="pdTabOther">Other</label>
+  <label class="btn btn-outline-primary btn-sm rounded-pill px-3 mb-2" for="pdTabOther">Other (<span data-count-group="other"><?php echo (int) $group_counts['other']; ?></span>)</label>
   <?php endif; ?>
   <div class="row project-dash-grid align-items-start">
     <?php if ($embed): ?>
@@ -545,6 +545,18 @@ if ($embed) {
 
       var show = (q === '' || projectMatch || anyItemMatch);
       col.style.display = show ? '' : 'none';
+    });
+
+    // Ongoing / Other tab counts follow the search
+    document.querySelectorAll('[data-count-group]').forEach(function (countEl) {
+      var group = countEl.getAttribute('data-count-group');
+      var count = 0;
+      grid.querySelectorAll('.project-dash-grid-col[data-group="' + group + '"]').forEach(function (col) {
+        if (col.style.display !== 'none') {
+          count++;
+        }
+      });
+      countEl.textContent = count;
     });
   }
   if (searchInput) {
