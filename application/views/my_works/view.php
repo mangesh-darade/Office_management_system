@@ -563,8 +563,10 @@
         <?php
           $this->load->helper('history_spent');
           $spent_map = history_spent_map('tasks', $history);
+          $this->load->helper('my_works_attachment');
+          $file_map = my_works_history_file_links($this->db, (int) $item->id, $history);
           $oms_history_rows = array();
-          foreach ($history as $h) {
+          foreach ($history as $i => $h) {
               $who = ($h->user_name !== '') ? $h->user_name : 'System';
               $changed = trim((string) $h->detail);
               $act = strtolower((string) $h->action);
@@ -586,6 +588,7 @@
                   'parts' => preg_split($split, $changed),
                   'text' => $changed,
                   'spent' => history_spent_value($spent_map, $h),
+                  'files' => $file_map[$i],
               );
           }
           $this->load->view('partials/history_table', array('history_rows' => $oms_history_rows, 'history_show_points' => true));

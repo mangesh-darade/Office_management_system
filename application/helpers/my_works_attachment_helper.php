@@ -68,6 +68,60 @@ if (!function_exists('my_works_attachments_for_work')) {
     }
 }
 
+if (!function_exists('my_works_history_file_links')) {
+    /**
+     * Files to show on each history row: the ones saved with a history note, and the
+     * item's own uploads (task_attachments) matched to the entry written at the same time.
+     *
+     * @param array $history rows from Task_model::list_history()
+     * @return array row index => list of array('name' => string, 'url' => string)
+     */
+    function my_works_history_file_links($db, $work_id, array $history)
+    {
+        $work_id = (int) $work_id;
+        get_instance()->load->helper('history_attachment');
+        $out = array();
+        foreach ($history as $i => $h) {
+            $out[$i] = history_attachment_links('tasks', $work_id, $h);
+        }
+
+        $files = $db->from('task_attachments')
+            ->where('task_id', $work_id)
+            ->order_by('id', 'ASC')
+            ->get()
+            ->result();
+        // A note wins over the other entries saved in the same second.
+        $rank = array('commented' => 1, 'attachment_added' => 2, 'created' => 3, 'updated' => 4);
+        foreach ($files as $file) {
+            $best = null;
+            $best_score = 0;
+            foreach ($history as $i => $h) {
+                if ($h->source !== 'activity' || !isset($rank[$h->action])
+                    || (int) $h->user_id !== (int) $file->uploaded_by
+                ) {
+                    continue;
+                }
+                $gap = abs(strtotime($h->created_at) - strtotime($file->created_at));
+                if ($gap > 10) {
+                    continue;
+                }
+                $score = $rank[$h->action] * 100 + $gap;
+                if ($best === null || $score < $best_score) {
+                    $best = $i;
+                    $best_score = $score;
+                }
+            }
+            if ($best !== null) {
+                $out[$best][] = array(
+                    'name' => (string) $file->file_name,
+                    'url'  => site_url('my-works/' . $work_id . '/attachment/' . (int) $file->id . '/download'),
+                );
+            }
+        }
+        return $out;
+    }
+}
+
 if (!function_exists('my_works_attachments_bulk_map')) {
     /**
      * @param int[] $work_ids
