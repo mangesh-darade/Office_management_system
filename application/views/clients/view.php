@@ -828,7 +828,7 @@ $create_project_url = site_url('projects/create?client_id=' . $client_id);
                   <input type="number" name="spent_hours" class="form-control form-control-sm" min="0" max="9999.99" step="0.01" placeholder="Spent hr" aria-label="Spent hours">
                 </div>
                 <div class="col-md-3">
-                  <input type="file" name="attachments[]" id="clientHistoryAttachments" class="form-control form-control-sm" multiple title="Optional. Up to 5 files, 5 MB each." accept=".jpg,.jpeg,.png,.gif,.webp,.pdf,.doc,.docx,.xls,.xlsx,.txt,.zip">
+                  <input type="file" name="attachments[]" id="clientHistoryAttachments" class="form-control form-control-sm" multiple title="Any file type. Up to 20 files, 100 MB in total." data-oms-bulk="1">
                 </div>
                 <div class="col-md-4 text-md-end">
                   <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg me-1"></i>Add</button>
@@ -1561,8 +1561,7 @@ document.addEventListener('DOMContentLoaded', function () {
     e.preventDefault();
     var btn = form.querySelector('button[type="submit"]');
     if (btn) { btn.disabled = true; }
-    fetch(form.action, { method: 'POST', body: new FormData(form), credentials: 'same-origin' })
-      .then(function (res) { return res.text(); })
+    window.omsPost(form)
       .then(function (html) {
         var doc = new DOMParser().parseFromString(html, 'text/html');
         var freshDocs = doc.getElementById('documents');

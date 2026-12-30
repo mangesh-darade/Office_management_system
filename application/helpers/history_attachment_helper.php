@@ -15,7 +15,7 @@ if (!function_exists('history_attachment_dir')) {
 
 if (!function_exists('history_attachment_picked')) {
     /**
-     * Valid files from the "attachments[]" field: allowed type, 5 MB each, max 5.
+     * Files from the "attachments[]" field: any type, 100 MB each, max 20.
      */
     function history_attachment_picked()
     {
@@ -23,25 +23,22 @@ if (!function_exists('history_attachment_picked')) {
         if (empty($_FILES['attachments']) || !is_array($_FILES['attachments']['name'])) {
             return $out;
         }
-        $allowed_ext = array('jpg', 'jpeg', 'png', 'gif', 'webp', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'txt', 'zip');
         $files = $_FILES['attachments'];
         foreach ($files['name'] as $i => $name) {
-            if (count($out) >= 5) {
+            if (count($out) >= 20) {
                 break;
             }
-            if ((int) $files['error'][$i] !== UPLOAD_ERR_OK || (int) $files['size'][$i] > 5 * 1024 * 1024) {
+            if ((int) $files['error'][$i] !== UPLOAD_ERR_OK || (int) $files['size'][$i] > 100 * 1024 * 1024) {
                 continue;
             }
             $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
-            if (!in_array($ext, $allowed_ext, true)) {
-                continue;
-            }
-            // Only one dot is kept in the stored name, so "x.php.jpg" cannot run as a script.
+            $ext = substr(preg_replace('/[^a-z0-9]+/', '', $ext), 0, 10);
+            // Stored as "name~ext.upload", so no uploaded file of any type can run on the server.
             $base = preg_replace('/[^A-Za-z0-9_-]+/', '_', pathinfo($name, PATHINFO_FILENAME));
             $out[] = array(
                 'tmp' => $files['tmp_name'][$i],
                 'name' => (string) $name,
-                'safe' => bin2hex(random_bytes(8)) . '__' . substr($base, 0, 80) . '.' . $ext,
+                'safe' => bin2hex(random_bytes(8)) . '__' . substr($base, 0, 80) . ($ext !== '' ? '~' . $ext : '') . '.upload',
             );
         }
         return $out;
@@ -87,7 +84,12 @@ if (!function_exists('history_attachment_name')) {
     function history_attachment_name($path)
     {
         $parts = explode('__', basename($path), 2);
-        return isset($parts[1]) ? $parts[1] : $parts[0];
+        $name = isset($parts[1]) ? $parts[1] : $parts[0];
+        // Older files were stored with their own extension and need no change.
+        if (substr($name, -7) === '.upload') {
+            $name = str_replace('~', '.', substr($name, 0, -7));
+        }
+        return $name;
     }
 }
 
@@ -121,8 +123,24 @@ if (!function_exists('history_attachment_send')) {
             show_404();
             return;
         }
-        $CI =& get_instance();
-        $CI->load->helper('download');
-        force_download(history_attachment_name($files[$index]), file_get_contents($files[$index]));
+        history_attachment_stream($files[$index], history_attachment_name($files[$index]));
+    }
+}
+
+if (!function_exists('history_attachment_stream')) {
+    // Always a download, read in chunks so a large video does not hit the memory limit.
+    function history_attachment_stream($path, $name)
+    {
+        while (ob_get_level() > 0) {
+            ob_end_clean();
+        }
+        $name = str_replace(array('"', "\r", "\n"), '', $name);
+        header('Content-Type: application/octet-stream');
+        header('Content-Disposition: attachment; filename="' . $name . '"; filename*=UTF-8\'\'' . rawurlencode($name));
+        header('Content-Length: ' . filesize($path));
+        header('X-Content-Type-Options: nosniff');
+        header('Cache-Control: private, no-store');
+        readfile($path);
+        exit;
     }
 }

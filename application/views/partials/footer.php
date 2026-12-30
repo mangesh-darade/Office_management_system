@@ -1,5 +1,7 @@
 <?php
 $embed = isset($embed) ? (bool)$embed : (isset($_GET['embed']) ? (bool)$_GET['embed'] : (bool)$this->input->get('embed'));
+// History file picker and upload progress; needed on embed pages too.
+echo '<script src="' . base_url('assets/js/history-upload.js?v=' . filemtime(FCPATH . 'assets/js/history-upload.js')) . '"></script>';
 if ($embed) {
     return;
 }

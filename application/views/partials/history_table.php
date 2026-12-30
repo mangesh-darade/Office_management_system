@@ -113,24 +113,6 @@ $has_spent_col = !empty($history_rows) && isset($history_rows[0]['spent']);
     document.addEventListener('DOMContentLoaded', window.omsBindHistory);
     return;
   }
-  // Stop files the server would drop, before the note is sent. Capture phase runs before the AJAX submit.
-  document.addEventListener('submit', function (e) {
-    var input = e.target.querySelector ? e.target.querySelector('input[name="attachments[]"]') : null;
-    // Forms without "accept" (Second Brain) allow more types; the server checks those.
-    if (!input || !input.files || !input.files.length || !input.getAttribute('accept')) { return; }
-    var allowed = (input.getAttribute('accept') || '').split(',');
-    var bad = input.files.length > 5;
-    for (var i = 0; i < input.files.length; i++) {
-      var ext = '.' + input.files[i].name.split('.').pop().toLowerCase();
-      if (input.files[i].size > 5 * 1024 * 1024 || allowed.indexOf(ext) === -1) { bad = true; }
-    }
-    if (bad) {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      window.alert('Attach up to 5 files of 5 MB each (images, PDF, Word, Excel, text or zip).');
-    }
-  }, true);
-
   function bindHistory() {
     var hm = document.getElementById('omsHistoryModal');
     if (!hm) { return; }
@@ -169,8 +151,7 @@ $has_spent_col = !empty($history_rows) && isset($history_rows[0]['spent']);
     if (!ta.value.trim() && !(spent && spent.value) && !hasFiles) { ta.focus(); return; }
     var btn = form.querySelector('button[type="submit"]');
     if (btn) { btn.disabled = true; }
-    fetch(form.action, { method: 'POST', body: new FormData(form), credentials: 'same-origin' })
-      .then(function (res) { return res.text(); })
+    window.omsPost(form)
       .then(function (html) {
         var doc = new DOMParser().parseFromString(html, 'text/html');
         var fresh = doc.getElementById('history');

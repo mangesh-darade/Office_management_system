@@ -1018,8 +1018,8 @@ class Clients extends CI_Controller {
             show_404();
             return;
         }
-        $this->load->helper('download');
-        force_download($att->original_name, file_get_contents($real));
+        $this->load->helper('history_attachment');
+        history_attachment_stream($real, $att->original_name);
     }
 
     /**
@@ -1050,22 +1050,18 @@ class Clients extends CI_Controller {
         if (!is_file($guard)) {
             file_put_contents($guard, "Require all denied\n");
         }
-        $allowed_ext = array('jpg', 'jpeg', 'png', 'gif', 'webp', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'txt', 'zip');
         $out = array();
         $count = is_array($names) ? count($names) : 0;
-        for ($i = 0; $i < $count && count($out) < 5; $i++) {
+        for ($i = 0; $i < $count && count($out) < 20; $i++) {
             if (!isset($errors[$i]) || (int) $errors[$i] !== UPLOAD_ERR_OK) {
                 continue;
             }
             $orig = (string) $names[$i];
-            $ext = strtolower(pathinfo($orig, PATHINFO_EXTENSION));
-            if ($ext === '' || !in_array($ext, $allowed_ext, true)) {
+            if ((int) $sizes[$i] > 100 * 1024 * 1024) {
                 continue;
             }
-            if ((int) $sizes[$i] > 5 * 1024 * 1024) {
-                continue;
-            }
-            $safe = bin2hex(random_bytes(8)) . '.' . $ext;
+            // Any type is accepted; the stored name never has the real extension, so nothing can run.
+            $safe = bin2hex(random_bytes(8)) . '.upload';
             $dest = $dir . $safe;
             if (!is_uploaded_file($tmp[$i]) || !move_uploaded_file($tmp[$i], $dest)) {
                 continue;
