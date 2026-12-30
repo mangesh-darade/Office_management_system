@@ -211,6 +211,9 @@ $create_project_url = site_url('projects/create?client_id=' . $client_id);
       <button class="nav-link<?php echo $active_tab === 'projects' ? ' active' : ''; ?>" id="projects-tab" data-bs-toggle="tab" data-bs-target="#projects" type="button" role="tab" aria-controls="projects" aria-selected="<?php echo $active_tab === 'projects' ? 'true' : 'false'; ?>"><i class="bi bi-kanban me-1"></i>Projects <span class="badge rounded-pill bg-light text-dark border ms-1"><?php echo count($projects); ?></span></button>
     </li>
     <li class="nav-item" role="presentation">
+      <button class="nav-link<?php echo $active_tab === 'documents' ? ' active' : ''; ?>" id="documents-tab" data-bs-toggle="tab" data-bs-target="#documents" type="button" role="tab" aria-controls="documents" aria-selected="<?php echo $active_tab === 'documents' ? 'true' : 'false'; ?>"><i class="bi bi-folder2-open me-1"></i>Documents</button>
+    </li>
+    <li class="nav-item" role="presentation">
       <button class="nav-link<?php echo $active_tab === 'tasks' ? ' active' : ''; ?>" id="tasks-tab" data-bs-toggle="tab" data-bs-target="#tasks" type="button" role="tab" aria-controls="tasks" aria-selected="<?php echo $active_tab === 'tasks' ? 'true' : 'false'; ?>"><i class="bi bi-list-check me-1"></i>Tasks <span class="badge rounded-pill bg-light text-dark border ms-1" id="clientBadgeTasks"><?php echo count($tasks); ?></span></button>
     </li>
     <li class="nav-item" role="presentation">
@@ -221,9 +224,6 @@ $create_project_url = site_url('projects/create?client_id=' . $client_id);
     </li>
     <li class="nav-item" role="presentation">
       <button class="nav-link<?php echo $active_tab === 'history' ? ' active' : ''; ?>" id="history-tab" data-bs-toggle="tab" data-bs-target="#history" type="button" role="tab" aria-controls="history" aria-selected="<?php echo $active_tab === 'history' ? 'true' : 'false'; ?>"><i class="bi bi-clock-history me-1"></i>History <span class="badge rounded-pill bg-light text-dark border ms-1" id="clientBadgeHistory"><?php echo count($history); ?></span></button>
-    </li>
-    <li class="nav-item" role="presentation">
-      <button class="nav-link<?php echo $active_tab === 'documents' ? ' active' : ''; ?>" id="documents-tab" data-bs-toggle="tab" data-bs-target="#documents" type="button" role="tab" aria-controls="documents" aria-selected="<?php echo $active_tab === 'documents' ? 'true' : 'false'; ?>"><i class="bi bi-folder2-open me-1"></i>Documents</button>
     </li>
   </ul>
 
