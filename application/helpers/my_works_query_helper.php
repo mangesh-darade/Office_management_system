@@ -68,6 +68,7 @@ if (!function_exists('my_works_warm_schema_cache')) {
         schema_table_has_column($db, 'tasks', 'work_type');
         schema_table_has_column($db, 'tasks', 'due_date');
         schema_table_has_column($db, 'tasks', 'completed_at');
+        schema_table_has_column($db, 'projects', 'client_id');
     }
 }
 
@@ -137,7 +138,12 @@ if (!function_exists('my_works_apply_filters_to_query')) {
             $db->where('w.created_by', $filters['created_by']);
         }
         if (!empty($filters['client_id']) && schema_table_has_column($db, 'tasks', 'client_id')) {
-            $db->where('w.client_id', (int) $filters['client_id']);
+            if (schema_table_has_column($db, 'projects', 'client_id')) {
+                // Same fallback as the Client column: no own client means the project's client
+                $db->where('IF(w.client_id > 0, w.client_id, (SELECT pc.client_id FROM projects pc WHERE pc.id = w.project_id)) = ' . (int) $filters['client_id'], null, false);
+            } else {
+                $db->where('w.client_id', (int) $filters['client_id']);
+            }
         }
         if (!empty($filters['project_id']) && schema_table_has_column($db, 'tasks', 'project_id')) {
             $db->where('w.project_id', (int) $filters['project_id']);
@@ -213,11 +219,17 @@ if (!function_exists('my_works_fetch_rows')) {
         $db->from('tasks w');
         $db->join('users cb', 'cb.id = w.created_by', 'left');
         $db->join('users cf', 'cf.id = w.assigned_to', 'left');
-        if ($db->table_exists('clients') && schema_table_has_column($db, 'tasks', 'client_id')) {
-            $db->join('clients cl', 'cl.id = w.client_id', 'left');
-        }
-        if ($db->table_exists('projects') && schema_table_has_column($db, 'tasks', 'project_id')) {
+        $join_projects = $db->table_exists('projects') && schema_table_has_column($db, 'tasks', 'project_id');
+        if ($join_projects) {
             $db->join('projects p', 'p.id = w.project_id', 'left');
+        }
+        if ($db->table_exists('clients') && schema_table_has_column($db, 'tasks', 'client_id')) {
+            // The task's own client wins; the project's client is only the fallback
+            $client_on = 'cl.id = w.client_id';
+            if ($join_projects && schema_table_has_column($db, 'projects', 'client_id')) {
+                $client_on = 'cl.id = IF(w.client_id > 0, w.client_id, p.client_id)';
+            }
+            $db->join('clients cl', $client_on, 'left', false);
         }
         my_works_apply_list_scope($db, $can_view_all, $user_id);
         my_works_apply_filters_to_query($db, $filters, true);
