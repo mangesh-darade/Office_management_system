@@ -221,6 +221,9 @@ class Tasks extends CI_Controller {
             if ($project_ids_json !== null && in_array('project_ids', $task_fields, true)) {
                 $data['project_ids'] = $project_ids_json;
             }
+            if (in_array('client_id', $task_fields, true) && $this->input->post('client_id') !== null) {
+                $data['client_id'] = $this->_posted_client_id();
+            }
             $reference_url = normalize_optional_url($this->input->post('reference_url'));
             if ($reference_url === false) {
                 $this->session->set_flashdata('error', 'Please enter a valid URL or leave it blank.');
@@ -319,7 +322,7 @@ class Tasks extends CI_Controller {
         }
         // GET: load projects, requirements, and users for dropdowns
         // Sort by name ascending, handling NULL/empty names
-        $projects = $this->db->select('id, name, code')
+        $projects = $this->db->select('id, name, code' . (schema_table_has_column($this->db, 'projects', 'client_id') ? ', client_id' : ''))
                             ->from('projects')
                             ->order_by('name IS NULL ASC', '', false)
                             ->order_by('name', 'ASC')
@@ -360,11 +363,30 @@ class Tasks extends CI_Controller {
         $this->load->view('tasks/form', [
             'action' => 'create', 
             'projects' => $projects, 
+            'clients' => $this->_task_form_clients(),
             'users' => $users, 
             'requirements' => $requirements,
             'preselected_requirement' => $preselected_requirement,
             'assigned_user_ids' => array(),
         ]);
+    }
+
+    // Clients for the task form dropdown. Empty when tasks cannot store a client.
+    private function _task_form_clients()
+    {
+        if (!$this->db->table_exists('clients') || !schema_table_has_column($this->db, 'tasks', 'client_id')) {
+            return array();
+        }
+        return $this->db->select('id, company_name')->from('clients')->order_by('company_name', 'ASC')->get()->result();
+    }
+
+    private function _posted_client_id()
+    {
+        $client_id = (int) $this->input->post('client_id');
+        if ($client_id < 1 || !$this->db->table_exists('clients')) {
+            return null;
+        }
+        return $this->db->where('id', $client_id)->get('clients')->row() ? $client_id : null;
     }
 
     // GET /tasks/{id}/preview
@@ -735,6 +757,9 @@ class Tasks extends CI_Controller {
             if ($project_ids_json !== null && in_array('project_ids', $task_fields, true)) {
                 $data['project_ids'] = $project_ids_json;
             }
+            if (in_array('client_id', $task_fields, true) && $this->input->post('client_id') !== null) {
+                $data['client_id'] = $this->_posted_client_id();
+            }
             $reference_url = normalize_optional_url($this->input->post('reference_url'));
             if ($reference_url === false) {
                 $this->session->set_flashdata('error', 'Please enter a valid URL or leave it blank.');
@@ -860,7 +885,7 @@ class Tasks extends CI_Controller {
         }
         // GET: load projects, requirements, and users for dropdowns
         // Sort by name ascending, handling NULL/empty names
-        $projects = $this->db->select('id, name, code')
+        $projects = $this->db->select('id, name, code' . (schema_table_has_column($this->db, 'projects', 'client_id') ? ', client_id' : ''))
                             ->from('projects')
                             ->order_by('name IS NULL ASC', '', false)
                             ->order_by('name', 'ASC')
@@ -907,6 +932,7 @@ class Tasks extends CI_Controller {
             'action' => 'edit', 
             'task' => $task, 
             'projects' => $projects, 
+            'clients' => $this->_task_form_clients(),
             'users' => $users, 
             'requirements' => $requirements,
             'statuses' => $statuses_list,

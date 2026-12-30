@@ -256,6 +256,7 @@ class Task_model extends CI_Model {
             'start_date' => 'start_date',
             'estimate_hours' => 'estimate_hours',
             'project_id' => 'project',
+            'client_id' => 'client',
             'requirement_id' => 'requirement',
             'reference_url' => 'reference',
         );

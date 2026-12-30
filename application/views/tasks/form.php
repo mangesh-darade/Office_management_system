@@ -11,6 +11,30 @@
   <div class="card-body">
     <form method="post" enctype="multipart/form-data" action="<?php echo $action === 'edit' ? site_url('tasks/'.$task->id.'/edit') : site_url('tasks/create'); ?>" data-validate="true">
       <div class="row g-2 oms-form-grid">
+        <?php if (!empty($clients)): ?>
+        <div class="col-md-4">
+          <label class="form-label" for="client-select">
+            <i class="bi bi-building me-1"></i>Client
+          </label>
+          <?php
+          $curClient = isset($task) && !empty($task->client_id) ? (int)$task->client_id : 0;
+          // Old tasks have no client of their own: show the project's client
+          if ($curClient < 1 && isset($task) && !empty($projects)) {
+              foreach ($projects as $p) {
+                  if ((int)$p->id === (int)$task->project_id && !empty($p->client_id)) {
+                      $curClient = (int)$p->client_id;
+                  }
+              }
+          }
+          ?>
+          <select name="client_id" id="client-select" class="form-select">
+            <option value="">-- No client --</option>
+            <?php foreach ($clients as $c): ?>
+              <option value="<?php echo (int)$c->id; ?>" <?php echo $curClient === (int)$c->id ? 'selected' : ''; ?>><?php echo esc_view($c->company_name); ?></option>
+            <?php endforeach; ?>
+          </select>
+        </div>
+        <?php endif; ?>
          <div class="col-md-4">
            <label class="form-label">
              <i class="bi bi-folder me-1"></i>Projects <span class="text-danger">*</span>
@@ -32,7 +56,7 @@
                <select name="project_ids[]" id="project-select" class="form-select" multiple required style="width: 100%;">
                  <?php if (!empty($projects)): ?>
                    <?php foreach ($projects as $p): ?>
-                     <option value="<?php echo (int)$p->id; ?>" <?php echo in_array((int)$p->id, $curProjIds) ? 'selected' : ''; ?>>
+                     <option value="<?php echo (int)$p->id; ?>" data-client-id="<?php echo !empty($p->client_id) ? (int)$p->client_id : 0; ?>" <?php echo in_array((int)$p->id, $curProjIds) ? 'selected' : ''; ?>>
                        <?php echo esc_view($p->name ?: 'Project #' . $p->id); ?>
                        <?php if (isset($p->code) && $p->code): ?> (<?php echo esc_view($p->code); ?>)<?php endif; ?>
                      </option>
@@ -247,6 +271,14 @@
        updateProjectCount();
      });
      
+     // Picking a project selects that project's client
+     $('#project-select').on('select2:select', function(e) {
+       var clientId = $(e.params.data.element).data('client-id');
+       if (clientId) {
+         $('#client-select').val(String(clientId));
+       }
+     });
+
      // Initial count
      updateProjectCount();
 
