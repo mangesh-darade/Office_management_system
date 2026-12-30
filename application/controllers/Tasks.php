@@ -2321,6 +2321,7 @@ class Tasks extends CI_Controller {
         }
 
         $cards = array();
+        $display_names = $this->_user_dashboard_bulk_display_names(array_keys($grouped));
         foreach ($grouped as $assignee_id => $employee_tasks) {
             $assignee_id = (int) $assignee_id;
             $label = 'Unassigned';
@@ -2336,41 +2337,12 @@ class Tasks extends CI_Controller {
                 }
             }
 
-            if ($assignee_id > 0 && !empty($employee_tasks)) {
-                $first = $employee_tasks[0];
-                if ($label === 'Unassigned') {
-                    if (!empty($first->assignee_name)) {
-                        $label = trim((string) $first->assignee_name);
-                    } else if (!empty($first->assignee_full_name)) {
-                        $label = trim((string) $first->assignee_full_name);
-                    } else if (!empty($first->assignee_user_name)) {
-                        $label = trim((string) $first->assignee_user_name);
-                    } else if (!empty($first->assignee_email)) {
-                        $label = trim((string) $first->assignee_email);
-                    } else {
-                        $label = $this->_user_dashboard_display_name($assignee_id);
-                    }
-                }
-                
-                if ($code === '—' || $code === '') {
-                    if (!empty($first->assignee_code)) {
-                        $code = trim((string) $first->assignee_code);
-                    } else {
-                        $code = '#' . $assignee_id;
-                    }
-                }
-            }
-            
+            // Name must come from the card's own user id: a shared task carries the primary assignee's name.
             if ($label === 'Unassigned' && $assignee_id > 0) {
-                $display_name = $this->_user_dashboard_display_name($assignee_id);
-                if (!empty($display_name)) {
-                    $label = $display_name;
-                } else {
-                    $label = 'User #' . $assignee_id;
-                }
-                if ($code === '—' || $code === '') {
-                    $code = '#' . $assignee_id;
-                }
+                $label = !empty($display_names[$assignee_id]) ? $display_names[$assignee_id] : 'User #' . $assignee_id;
+            }
+            if ($assignee_id > 0 && $code === '—') {
+                $code = '#' . $assignee_id;
             }
 
             $formatted_items = array();
