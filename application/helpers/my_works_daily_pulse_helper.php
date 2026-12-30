@@ -340,7 +340,7 @@ if (!function_exists('my_works_daily_pulse_work_history')) {
             $select .= ', NULL AS project_name';
         }
         if ($join_clients) {
-            $select .= ', cl.company_name AS client_name';
+            $select .= ', cl.company_name AS client_name, cl.id AS history_client_id';
         } else {
             $select .= ', NULL AS client_name';
         }
@@ -433,6 +433,8 @@ if (!function_exists('my_works_daily_pulse_work_history')) {
                 'user_name'    => (string) ($r->user_name ?: ''),
                 'project_name' => (string) (isset($r->project_name) ? $r->project_name : ''),
                 'client_name'  => (string) (isset($r->client_name) ? $r->client_name : ''),
+                'client_id'    => (int) (isset($r->history_client_id) ? $r->history_client_id : 0),
+                'project_id'   => (int) (isset($r->project_id) ? $r->project_id : 0),
                 'at'           => (string) $r->created_at,
                 'url'          => site_url('my-works/' . (int) $r->work_id),
             );
@@ -597,7 +599,7 @@ if (!function_exists('my_works_daily_pulse_project_history_overall')) {
         $select = 'a.id, a.project_id, a.user_id, a.action, a.detail, a.created_at, u.name AS user_name, p.name AS project_name';
         $join_clients = $db->table_exists('clients') && schema_table_has_column($db, 'projects', 'client_id');
         if ($join_clients) {
-            $select .= ', cl.company_name AS client_name';
+            $select .= ', cl.company_name AS client_name, cl.id AS history_client_id';
         }
         $db->select($select, false);
         $db->from('project_activity a');
@@ -629,6 +631,8 @@ if (!function_exists('my_works_daily_pulse_project_history_overall')) {
                 'user_name'    => (string) ($r->user_name ?: ''),
                 'project_name' => (string) ($r->project_name ?: ''),
                 'client_name'  => (string) (isset($r->client_name) ? $r->client_name : ''),
+                'client_id'    => (int) (isset($r->history_client_id) ? $r->history_client_id : 0),
+                'project_id'   => (int) $r->project_id,
                 'at'           => (string) $r->created_at,
                 'url'          => site_url('projects/show/' . (int) $r->project_id),
             );
@@ -686,6 +690,8 @@ if (!function_exists('my_works_daily_pulse_client_history_overall')) {
                 'user_name'    => (string) ($r->user_name ?: ''),
                 'project_name' => '',
                 'client_name'  => (string) ($r->client_name ?: ''),
+                'client_id'    => (int) $r->client_id,
+                'project_id'   => 0,
                 'at'           => (string) $r->created_at,
                 'url'          => site_url('clients/view/' . (int) $r->client_id),
             );
@@ -738,18 +744,32 @@ if (!function_exists('my_works_daily_pulse_history_range')) {
     }
 }
 
-if (!function_exists('my_works_daily_pulse_history_by_user')) {
-    function my_works_daily_pulse_history_by_user(array $block, $user_id)
+if (!function_exists('my_works_daily_pulse_history_filter')) {
+    /**
+     * Employee, Client and Project filters of the Updates tab. 0 means all.
+     * $project_client_id also keeps that client's entries that have no project.
+     */
+    function my_works_daily_pulse_history_filter(array $block, $user_id, $client_id, $project_id, $project_client_id = 0)
     {
-        if ($user_id < 1) {
+        if ($user_id < 1 && $client_id < 1 && $project_id < 1) {
             return $block;
         }
         $items = array();
         foreach ($block['items'] as $item) {
             $assignee_ids = isset($item['assignee_ids']) ? $item['assignee_ids'] : array();
-            if ($item['user_id'] === $user_id || in_array($user_id, $assignee_ids, true)) {
-                $items[] = $item;
+            if ($user_id > 0 && $item['user_id'] !== $user_id && !in_array($user_id, $assignee_ids, true)) {
+                continue;
             }
+            if ($client_id > 0 && $item['client_id'] !== $client_id) {
+                continue;
+            }
+            if ($project_id > 0 && $item['project_id'] !== $project_id) {
+                $client_only = $project_client_id > 0 && $item['project_id'] === 0 && $item['client_id'] === $project_client_id;
+                if (!$client_only) {
+                    continue;
+                }
+            }
+            $items[] = $item;
         }
         return my_works_daily_pulse_trim_list($items, 0);
     }
@@ -757,13 +777,13 @@ if (!function_exists('my_works_daily_pulse_history_by_user')) {
 
 if (!function_exists('my_works_build_daily_pulse')) {
     /**
-     * @param array $history_filters user_id, from, to - only for the three history lists
+     * @param array $history_filters user_id, client_id, project_id, from, to - only for the three history lists
      * @return array
      */
     function my_works_build_daily_pulse($db, $user_id, $can_view_all, $role_id = 0, array $history_filters = array())
     {
         $CI =& get_instance();
-        $CI->load->helper(array('schema_columns', 'my_works_access', 'hierarchy_filter'));
+        $CI->load->helper(array('schema_columns', 'my_works_access', 'my_works_form', 'hierarchy_filter'));
         // Warm column maps before section queries so list_fields does not reset QB mid-build.
         schema_table_has_column($db, 'users', 'status');
         schema_table_has_column($db, 'tasks', 'project_id');
@@ -819,17 +839,68 @@ if (!function_exists('my_works_build_daily_pulse')) {
             $history_user_id = 0;
         }
 
+        // Client and Project options: the ones this login can pick, plus whatever shows in the lists.
+        $history_clients = array();
+        if (my_works_daily_pulse_has_access(array('clients', 'clients_list'))) {
+            foreach (my_works_clients_for_dropdown($db) as $client) {
+                $history_clients[(int) $client->id] = (string) $client->company_name;
+            }
+        }
+        $history_projects = array();
+        foreach (my_works_projects_for_dropdown($db) as $project) {
+            $history_projects[(int) $project->id] = (string) $project->name;
+        }
+        foreach (array($project_history, $client_history, $adhoc_history) as $block) {
+            foreach ($block['items'] as $item) {
+                if ($item['client_id'] > 0 && $item['client_name'] !== '') {
+                    $history_clients[$item['client_id']] = $item['client_name'];
+                }
+                if ($item['project_id'] > 0 && $item['project_name'] !== '') {
+                    $history_projects[$item['project_id']] = $item['project_name'];
+                }
+            }
+        }
+        natcasesort($history_clients);
+        natcasesort($history_projects);
+
+        $history_client_id = isset($history_filters['client_id']) ? (int) $history_filters['client_id'] : 0;
+        if (!isset($history_clients[$history_client_id])) {
+            $history_client_id = 0;
+        }
+        $history_project_id = isset($history_filters['project_id']) ? (int) $history_filters['project_id'] : 0;
+        if (!isset($history_projects[$history_project_id])) {
+            $history_project_id = 0;
+        }
+
+        // A client update has no project, so a chosen project shows the updates of its client.
+        $client_block_id = $history_client_id;
+        $project_client_id = 0;
+        if ($history_project_id > 0) {
+            if (schema_table_has_column($db, 'projects', 'client_id')) {
+                $row = $db->select('client_id')->from('projects')->where('id', $history_project_id)->get()->row();
+                $project_client_id = $row ? (int) $row->client_id : 0;
+            }
+            if ($project_client_id < 1 || ($history_client_id > 0 && $history_client_id !== $project_client_id)) {
+                $client_history = my_works_daily_pulse_trim_list(array());
+            }
+            $client_block_id = $project_client_id;
+        }
+
         return array(
             'date'               => $today,
             'week_start'         => $week_start,
             'week_end'           => $week_end,
             'clients_added'      => my_works_daily_pulse_clients_added($db, $from, $to),
             'attendance'         => my_works_daily_pulse_attendance($db, $today, $user_map),
-            'project_history'    => my_works_daily_pulse_history_by_user($project_history, $history_user_id),
-            'client_history'     => my_works_daily_pulse_history_by_user($client_history, $history_user_id),
-            'adhoc_history'      => my_works_daily_pulse_history_by_user($adhoc_history, $history_user_id),
+            'project_history'    => my_works_daily_pulse_history_filter($project_history, $history_user_id, $history_client_id, $history_project_id),
+            'client_history'     => my_works_daily_pulse_history_filter($client_history, $history_user_id, $client_block_id, 0),
+            'adhoc_history'      => my_works_daily_pulse_history_filter($adhoc_history, $history_user_id, $history_client_id, $history_project_id, $project_client_id),
             'history_users'      => $history_users,
             'history_user_id'    => $history_user_id,
+            'history_clients'    => $history_clients,
+            'history_client_id'  => $history_client_id,
+            'history_projects'   => $history_projects,
+            'history_project_id' => $history_project_id,
             'history_from'       => $history_from,
             'history_to'         => $history_to,
             'requirements_added' => my_works_daily_pulse_requirements($db, $from, $to),

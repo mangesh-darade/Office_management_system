@@ -415,9 +415,11 @@ class My_works extends CI_Controller
         require_module_access(array('my_works_list', 'my_works'), true);
         $c = $this->_ctx();
         $history_filters = array(
-            'user_id' => (int) $this->input->get('pulse_user'),
-            'from'    => (string) $this->input->get('pulse_from'),
-            'to'      => (string) $this->input->get('pulse_to'),
+            'user_id'    => (int) $this->input->get('pulse_user'),
+            'client_id'  => (int) $this->input->get('pulse_client'),
+            'project_id' => (int) $this->input->get('pulse_project'),
+            'from'       => (string) $this->input->get('pulse_from'),
+            'to'         => (string) $this->input->get('pulse_to'),
         );
         $pulse = my_works_build_daily_pulse($this->db, $c['user_id'], $c['can_view_all'], $c['role_id'], $history_filters);
         $this->load->view('my_works/daily_pulse', array(

@@ -11,6 +11,10 @@ $history_from = isset($pulse['history_from']) ? $pulse['history_from'] : $week_s
 $history_to = isset($pulse['history_to']) ? $pulse['history_to'] : $week_end;
 $history_users = isset($pulse['history_users']) ? $pulse['history_users'] : array();
 $history_user_id = isset($pulse['history_user_id']) ? (int) $pulse['history_user_id'] : 0;
+$history_clients = isset($pulse['history_clients']) ? $pulse['history_clients'] : array();
+$history_client_id = isset($pulse['history_client_id']) ? (int) $pulse['history_client_id'] : 0;
+$history_projects = isset($pulse['history_projects']) ? $pulse['history_projects'] : array();
+$history_project_id = isset($pulse['history_project_id']) ? (int) $pulse['history_project_id'] : 0;
 if ($history_from === $week_start && $history_to === $week_end) {
     $history_period = 'this week';
 } else {
@@ -577,6 +581,24 @@ $pulse_count_badge = function ($total) {
             </select>
           </div>
           <div class="col-sm-auto">
+            <label class="form-label small mb-1" for="pulseClient">Client</label>
+            <select class="form-select form-select-sm" id="pulseClient" name="pulse_client" style="max-width:14rem;">
+              <option value="0">All clients</option>
+              <?php foreach ($history_clients as $client_id => $client_name): ?>
+              <option value="<?php echo (int) $client_id; ?>"<?php echo (int) $client_id === $history_client_id ? ' selected' : ''; ?>><?php echo esc_view($client_name, ENT_QUOTES, 'UTF-8'); ?></option>
+              <?php endforeach; ?>
+            </select>
+          </div>
+          <div class="col-sm-auto">
+            <label class="form-label small mb-1" for="pulseProject">Project</label>
+            <select class="form-select form-select-sm" id="pulseProject" name="pulse_project" style="max-width:14rem;">
+              <option value="0">All projects</option>
+              <?php foreach ($history_projects as $project_id => $project_name): ?>
+              <option value="<?php echo (int) $project_id; ?>"<?php echo (int) $project_id === $history_project_id ? ' selected' : ''; ?>><?php echo esc_view($project_name, ENT_QUOTES, 'UTF-8'); ?></option>
+              <?php endforeach; ?>
+            </select>
+          </div>
+          <div class="col-sm-auto">
             <div class="btn-group btn-group-sm" role="group" aria-label="Quick date range">
               <?php
                 $pulse_ranges = array(
@@ -748,9 +770,9 @@ $pulse_count_badge = function ($total) {
         });
     });
 
-    // Employee and date filters apply on change. The wait lets a typed date finish.
+    // Employee, client, project and date filters apply on change. The wait lets a typed date finish.
     var pulseTimer = null;
-    document.querySelectorAll('#pulseUser, #pulseFrom, #pulseTo').forEach(function(field) {
+    document.querySelectorAll('#pulseUser, #pulseClient, #pulseProject, #pulseFrom, #pulseTo').forEach(function(field) {
         field.addEventListener('change', function() {
             clearTimeout(pulseTimer);
             pulseTimer = setTimeout(function() {
