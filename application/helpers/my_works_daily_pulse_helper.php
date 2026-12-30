@@ -368,6 +368,32 @@ if (!function_exists('my_works_daily_pulse_work_history')) {
         $db->limit(6000);
         $rows = $db->get()->result();
 
+        // Who each task is assigned to now, for the "Assigned to" column.
+        $holder_ids = array();
+        foreach ($rows as $r) {
+            $holder_ids[(int) $r->work_id] = array();
+            if ($has_assignee && (int) $r->assigned_to > 0) {
+                $holder_ids[(int) $r->work_id][] = (int) $r->assigned_to;
+            }
+        }
+        $holder_map = multi_assignees_ids_map('task_assignees', 'task_id', array_keys($holder_ids));
+        $all_holders = array();
+        foreach ($holder_ids as $work_id => $ids) {
+            if (isset($holder_map[$work_id])) {
+                $ids = array_unique(array_merge($ids, array_map('intval', $holder_map[$work_id])));
+            }
+            $holder_ids[$work_id] = $ids;
+            $all_holders = array_merge($all_holders, $ids);
+        }
+        $holder_names = array();
+        if (!empty($all_holders)) {
+            $db->reset_query();
+            $users = $db->select('id, name, email')->from('users')->where_in('id', array_unique($all_holders))->get()->result();
+            foreach ($users as $u) {
+                $holder_names[(int) $u->id] = (string) ($u->name ?: $u->email);
+            }
+        }
+
         // A new or re-assigned task also counts for the people it is assigned to (Employee filter).
         $task_ids = array();
         foreach ($rows as $r) {
@@ -420,10 +446,17 @@ if (!function_exists('my_works_daily_pulse_work_history')) {
                     $lines[] = $line;
                 }
             }
+            $assigned_names = array();
+            foreach ($holder_ids[(int) $r->work_id] as $holder_id) {
+                if (!empty($holder_names[$holder_id])) {
+                    $assigned_names[] = $holder_names[$holder_id];
+                }
+            }
             $out[] = array(
                 'work_id'      => (int) $r->work_id,
                 'user_id'      => (int) $r->user_id,
                 'assignee_ids' => $assignee_ids,
+                'assigned_to'  => implode(', ', $assigned_names),
                 'title'        => (string) ($r->title ?: ''),
                 'action'       => (string) ($r->action ?: ''),
                 'detail'       => $detail,

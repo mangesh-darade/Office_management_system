@@ -43,7 +43,7 @@ $toggle_button = '<button type="button" class="btn btn-sm btn-link text-secondar
           <?php
             // Every header sorts on a click. Task history opens newest first, client history by client name.
             if ($first_column === '') {
-                $heads = array('update' => 'Update', 'by' => 'By', 'date' => 'Date', 'status' => 'Status');
+                $heads = array('update' => 'Update', 'assigned' => 'Assigned to', 'by' => 'By', 'date' => 'Date', 'status' => 'Status');
                 $opened_key = 'date';
                 $opened_order = 'descending';
             } else {
@@ -66,6 +66,7 @@ $toggle_button = '<button type="button" class="btn btn-sm btn-link text-secondar
         $sort_values = array('update' => $row['title'], 'by' => $row['user_name'], 'date' => $row['at']);
         if ($first_column === '') {
             $sort_values['status'] = $row['status'];
+            $sort_values['assigned'] = $row['assigned_to'];
         } else {
             $sort_values['client'] = $row['client_name'];
             $sort_values['action'] = $row['action'];
@@ -96,6 +97,9 @@ $toggle_button = '<button type="button" class="btn btn-sm btn-link text-secondar
               </div>
             </div>
           </td>
+          <?php if ($first_column === ''): // The task's assignees, once for all its history. ?>
+          <td rowspan="<?php echo count($updates) + 1; ?>" class="small align-top"><?php echo esc_view($row['assigned_to'] ?: '-', ENT_QUOTES, 'UTF-8'); ?></td>
+          <?php endif; ?>
           <?php // The newest update, shown while the history is closed. ?>
           <?php if ($first_column !== ''): ?>
           <td class="align-top"><span class="pulse-history-latest"><span class="premium-badge <?php echo $action_badge($row['action']); ?>"><?php echo esc_view($row['action'], ENT_QUOTES, 'UTF-8'); ?></span></span></td>
