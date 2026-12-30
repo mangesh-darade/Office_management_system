@@ -1019,7 +1019,7 @@ class Clients extends CI_Controller {
             return;
         }
         $this->load->helper('history_attachment');
-        history_attachment_stream($real, $att->original_name);
+        history_attachment_stream($real, $att->original_name, (bool) $this->input->get('view'));
     }
 
     /**

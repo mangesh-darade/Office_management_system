@@ -790,14 +790,15 @@ $create_project_url = site_url('projects/create?client_id=' . $client_id);
                         $doc_type = 'Provided by us';
                     }
                   ?>
+                  <?php $doc_url = site_url('clients/history-attachment/' . $client_id . '/' . (int) $doc['history']->id . '/' . (int) $doc['file']->index); ?>
                   <tr>
-                    <td class="text-break"><i class="bi bi-paperclip me-1"></i><?php echo esc_view($doc['file']->original_name); ?></td>
+                    <td class="text-break"><i class="bi bi-paperclip me-1"></i><a href="<?php echo $doc_url . '?view=1'; ?>" target="_blank" rel="noopener"><?php echo esc_view($doc['file']->original_name); ?></a></td>
                     <td class="text-nowrap"><?php echo esc_view($doc_type); ?></td>
                     <td class="text-break"><?php echo esc_view($doc_folder); ?></td>
                     <td><?php echo esc_view($doc['history']->user_name !== '' ? $doc['history']->user_name : 'System'); ?></td>
                     <td class="text-nowrap"><?php echo esc_view($doc['history']->created_at); ?></td>
                     <td class="text-end text-nowrap"><?php echo number_format((int) $doc['file']->size / 1024, 1); ?> KB</td>
-                    <td class="text-end"><a class="btn btn-outline-secondary btn-sm" title="Download" aria-label="Download" href="<?php echo site_url('clients/history-attachment/' . $client_id . '/' . (int) $doc['history']->id . '/' . (int) $doc['file']->index); ?>"><i class="bi bi-download"></i></a></td>
+                    <td class="text-end"><a class="btn btn-outline-secondary btn-sm" title="Download" aria-label="Download" href="<?php echo $doc_url; ?>"><i class="bi bi-download"></i></a></td>
                   </tr>
                   <?php endforeach; ?>
                 </tbody>

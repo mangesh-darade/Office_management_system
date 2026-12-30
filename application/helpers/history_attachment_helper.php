@@ -127,16 +127,32 @@ if (!function_exists('history_attachment_send')) {
     }
 }
 
+if (!function_exists('history_attachment_view_type')) {
+    // Types the browser can show without running anything from the file. No html or svg.
+    function history_attachment_view_type($name)
+    {
+        $types = array(
+            'png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'gif' => 'image/gif',
+            'webp' => 'image/webp', 'bmp' => 'image/bmp', 'pdf' => 'application/pdf',
+            'txt' => 'text/plain; charset=UTF-8', 'log' => 'text/plain; charset=UTF-8', 'csv' => 'text/plain; charset=UTF-8',
+            'mp4' => 'video/mp4', 'webm' => 'video/webm', 'mp3' => 'audio/mpeg', 'wav' => 'audio/wav',
+        );
+        $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+        return isset($types[$ext]) ? $types[$ext] : '';
+    }
+}
+
 if (!function_exists('history_attachment_stream')) {
-    // Always a download, read in chunks so a large video does not hit the memory limit.
-    function history_attachment_stream($path, $name)
+    // A download unless $view is asked for a viewable type. Read in chunks so a large video does not hit the memory limit.
+    function history_attachment_stream($path, $name, $view = false)
     {
         while (ob_get_level() > 0) {
             ob_end_clean();
         }
         $name = str_replace(array('"', "\r", "\n"), '', $name);
-        header('Content-Type: application/octet-stream');
-        header('Content-Disposition: attachment; filename="' . $name . '"; filename*=UTF-8\'\'' . rawurlencode($name));
+        $type = $view ? history_attachment_view_type($name) : '';
+        header('Content-Type: ' . ($type !== '' ? $type : 'application/octet-stream'));
+        header('Content-Disposition: ' . ($type !== '' ? 'inline' : 'attachment') . '; filename="' . $name . '"; filename*=UTF-8\'\'' . rawurlencode($name));
         header('Content-Length: ' . filesize($path));
         header('X-Content-Type-Options: nosniff');
         header('Cache-Control: private, no-store');
