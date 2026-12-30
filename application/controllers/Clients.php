@@ -1570,11 +1570,22 @@ class Clients extends CI_Controller {
                     break;
                 }
 
-                $company_name = $this->_csv_client_get($opened['map'], $row, 'company_name');
-                $contact_person = $this->_csv_client_get($opened['map'], $row, 'contact_person');
+                $client_code = $this->_csv_client_get($opened['map'], $row, 'client_code');
+                $existing = null;
+                $existing_id = 0;
+                if ($client_code !== '') {
+                    $existing = $this->clients->get_client_by_code($client_code);
+                    if ($existing) {
+                        $existing_id = (int) $existing->id;
+                    }
+                }
+
+                // An existing client keeps its value where the file leaves these blank.
+                $company_name = $this->_csv_client_get($opened['map'], $row, 'company_name', $existing ? (string) $existing->company_name : '');
+                $contact_person = $this->_csv_client_get($opened['map'], $row, 'contact_person', $existing ? (string) $existing->contact_person : '');
                 $phone = $this->_csv_client_get($opened['map'], $row, 'phone');
 
-                if ($company_name === '' || $contact_person === '') {
+                if ($company_name === '' || ($contact_person === '' && !$existing)) {
                     $skipped++;
                     csv_import_add_row_error($row_errors, $line, 'company_name and contact_person are required.');
                     continue;
@@ -1585,16 +1596,7 @@ class Clients extends CI_Controller {
                     continue;
                 }
 
-                $client_code = $this->_csv_client_get($opened['map'], $row, 'client_code');
                 $email = $this->_csv_client_get($opened['map'], $row, 'email');
-                $existing = null;
-                $existing_id = 0;
-                if ($client_code !== '') {
-                    $existing = $this->clients->get_client_by_code($client_code);
-                    if ($existing) {
-                        $existing_id = (int) $existing->id;
-                    }
-                }
 
                 if ($email !== '' && $this->clients->email_exists($email, $existing_id > 0 ? $existing_id : null)) {
                     $skipped++;
@@ -1607,8 +1609,11 @@ class Clients extends CI_Controller {
                     continue;
                 }
 
-                $client_type_raw = $this->_csv_client_get($opened['map'], $row, 'client_type', 'company');
+                $client_type_raw = $this->_csv_client_get($opened['map'], $row, 'client_type', $existing ? (string) $existing->client_type : 'company');
                 $client_type = module_type_validate_code($client_type_raw, 'clients', false, 'company');
+                if ($existing && $client_type_raw === (string) $existing->client_type) {
+                    $client_type = $client_type_raw;
+                }
                 if ($client_type === false) {
                     $skipped++;
                     csv_import_add_row_error($row_errors, $line, 'Invalid client_type "' . $client_type_raw . '".');
@@ -1617,7 +1622,9 @@ class Clients extends CI_Controller {
 
                 $client_version_raw = $this->_csv_client_get($opened['map'], $row, 'client_version');
                 $client_version = '';
-                if ($client_version_raw !== '') {
+                if ($existing && isset($existing->client_version) && $client_version_raw === (string) $existing->client_version) {
+                    $client_version = $client_version_raw;
+                } elseif ($client_version_raw !== '') {
                     $cv = module_type_validate_code($client_version_raw, 'client_versions', true, null);
                     if ($cv === false) {
                         $skipped++;
@@ -1627,8 +1634,11 @@ class Clients extends CI_Controller {
                     $client_version = ($cv !== null) ? (string) $cv : '';
                 }
 
-                $status_raw = $this->_csv_client_get($opened['map'], $row, 'status', 'active');
+                $status_raw = $this->_csv_client_get($opened['map'], $row, 'status', $existing ? (string) $existing->status : 'active');
                 $status = module_status_sanitize($status_raw, 'clients', 'active');
+                if ($existing && $status_raw === (string) $existing->status) {
+                    $status = $status_raw;
+                }
                 if ($status === false) {
                     $skipped++;
                     csv_import_add_row_error($row_errors, $line, 'Invalid status "' . $status_raw . '".');
@@ -1651,6 +1661,17 @@ class Clients extends CI_Controller {
                     continue;
                 }
 
+                $onboarding_raw = $this->_csv_client_get($opened['map'], $row, 'onboarding_date');
+                $onboarding_date = $this->_csv_client_date($onboarding_raw);
+                if ($onboarding_date === false && $existing && $onboarding_raw === (string) $existing->onboarding_date) {
+                    $onboarding_date = $onboarding_raw;
+                }
+                if ($onboarding_date === false) {
+                    $skipped++;
+                    csv_import_add_row_error($row_errors, $line, 'Invalid onboarding_date "' . $onboarding_raw . '". Use YYYY-MM-DD or DD-MM-YYYY.');
+                    continue;
+                }
+
                 $data = array(
                     'company_name' => $company_name,
                     'contact_person' => $contact_person,
@@ -1668,7 +1689,7 @@ class Clients extends CI_Controller {
                     'gstin' => $this->_csv_client_get($opened['map'], $row, 'gstin'),
                     'pan_number' => $this->_csv_client_get($opened['map'], $row, 'pan_number'),
                     'industry' => $this->_csv_client_get($opened['map'], $row, 'industry'),
-                    'onboarding_date' => $this->_csv_client_get($opened['map'], $row, 'onboarding_date') ?: null,
+                    'onboarding_date' => $onboarding_date,
                     'client_type' => $client_type,
                     'client_version' => ($client_version !== '') ? $client_version : null,
                     'status' => $status,
@@ -1677,6 +1698,12 @@ class Clients extends CI_Controller {
                 );
 
                 if ($existing_id > 0) {
+                    // Columns the file does not have stay as they are.
+                    foreach (array_keys($data) as $field) {
+                        if ($field !== 'updated_at' && !$this->_csv_client_has($opened['map'], $field)) {
+                            unset($data[$field]);
+                        }
+                    }
                     $ok = $this->clients->update_client($existing_id, $data);
                     if ($ok) {
                         $updated++;
@@ -1795,6 +1822,47 @@ class Clients extends CI_Controller {
      */
     private function _csv_client_get($map, $row, $key, $default = '')
     {
+        $value = csv_import_get_any($map, $row, $this->_csv_client_aliases($key), $default);
+        // Excel's plain "CSV" save is not UTF-8; the database would cut the text at the first such letter.
+        if (!mb_check_encoding($value, 'UTF-8')) {
+            $value = mb_convert_encoding($value, 'UTF-8', 'Windows-1252');
+        }
+        return $value;
+    }
+
+    /**
+     * Excel rewrites dates as DD-MM-YYYY or DD/MM/YYYY when the file is saved.
+     *
+     * @return string|false|null YYYY-MM-DD, null when blank, false when not a date
+     */
+    private function _csv_client_date($value)
+    {
+        $value = trim((string) $value);
+        if ($value === '') {
+            return null;
+        }
+        foreach (array('Y-m-d', 'd-m-Y', 'd/m/Y') as $format) {
+            $date = DateTime::createFromFormat('!' . $format, $value);
+            $errors = DateTime::getLastErrors();
+            if ($date && (!$errors || ($errors['warning_count'] === 0 && $errors['error_count'] === 0)) && (int) $date->format('Y') > 1900) {
+                return $date->format('Y-m-d');
+            }
+        }
+        return false;
+    }
+
+    private function _csv_client_has($map, $key)
+    {
+        foreach ($this->_csv_client_aliases($key) as $col) {
+            if (isset($map[$col])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private function _csv_client_aliases($key)
+    {
         $aliases = array(
             'client_code' => array('client_code', 'client code'),
             'company_name' => array('company_name', 'company name'),
@@ -1819,8 +1887,7 @@ class Clients extends CI_Controller {
             'status' => array('status'),
             'notes' => array('notes'),
         );
-        $cols = isset($aliases[$key]) ? $aliases[$key] : array($key);
-        return csv_import_get_any($map, $row, $cols, $default);
+        return isset($aliases[$key]) ? $aliases[$key] : array($key);
     }
 
     /**
