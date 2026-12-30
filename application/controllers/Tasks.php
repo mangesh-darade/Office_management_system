@@ -1270,6 +1270,9 @@ class Tasks extends CI_Controller {
             'status'      => 'pending',
             'created_by'  => $user_id,
         );
+        if ($client_id > 0 && in_array('client_id', $task_fields, true)) {
+            $data['client_id'] = $client_id;
+        }
         if (in_array('priority', $task_fields, true)) {
             $data['priority'] = 'medium';
         }
@@ -1936,9 +1939,14 @@ class Tasks extends CI_Controller {
                 $select[] = 'p.name AS project_name';
                 $this->db->join('projects p', 'p.id = t.project_id', 'left');
                 if ($this->db->table_exists('clients') && schema_table_has_column($this->db, 'projects', 'client_id')) {
-                    $select[] = 'p.client_id AS client_id';
+                    // The item's own client wins; the project's client is only the fallback
+                    $client_column = 'p.client_id';
+                    if (schema_table_has_column($this->db, 'tasks', 'client_id')) {
+                        $client_column = 'IF(t.client_id > 0, t.client_id, p.client_id)';
+                    }
+                    $this->db->select($client_column . ' AS client_id', false);
                     $select[] = 'cl.company_name AS client_name';
-                    $this->db->join('clients cl', 'cl.id = p.client_id', 'left');
+                    $this->db->join('clients cl', 'cl.id = ' . $client_column, 'left', false);
                 }
             }
 
@@ -2034,9 +2042,14 @@ class Tasks extends CI_Controller {
                 if (schema_table_has_column($this->db, 'requirements', 'project_id')) {
                     $this->db->join('projects p', 'p.id = r.project_id', 'left');
                     if ($this->db->table_exists('clients') && schema_table_has_column($this->db, 'projects', 'client_id')) {
-                        $select[] = 'p.client_id AS client_id';
+                        // The item's own client wins; the project's client is only the fallback
+                        $client_column = 'p.client_id';
+                        if (schema_table_has_column($this->db, 'requirements', 'client_id')) {
+                            $client_column = 'IF(r.client_id > 0, r.client_id, p.client_id)';
+                        }
+                        $this->db->select($client_column . ' AS client_id', false);
                         $select[] = 'cl.company_name AS client_name';
-                        $this->db->join('clients cl', 'cl.id = p.client_id', 'left');
+                        $this->db->join('clients cl', 'cl.id = ' . $client_column, 'left', false);
                     }
                 }
             }
