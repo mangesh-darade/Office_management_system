@@ -410,18 +410,61 @@ class My_works extends CI_Controller
         return my_works_can_delete($item, $c['can_view_all'], $c['user_id']);
     }
 
-    public function daily_pulse()
+    private function _pulse_history_filters()
     {
-        require_module_access(array('my_works_list', 'my_works'), true);
-        $c = $this->_ctx();
-        $history_filters = array(
+        return array(
             'user_id'    => (int) $this->input->get('pulse_user'),
             'client_id'  => (int) $this->input->get('pulse_client'),
             'project_id' => (int) $this->input->get('pulse_project'),
             'from'       => (string) $this->input->get('pulse_from'),
             'to'         => (string) $this->input->get('pulse_to'),
         );
-        $pulse = my_works_build_daily_pulse($this->db, $c['user_id'], $c['can_view_all'], $c['role_id'], $history_filters);
+    }
+
+    // GET /my-works/daily-pulse/export - the task history on the Updates tab, with the same filters.
+    public function daily_pulse_export()
+    {
+        require_module_access(array('my_works_list', 'my_works'), true);
+        $c = $this->_ctx();
+        $pulse = my_works_build_daily_pulse($this->db, $c['user_id'], $c['can_view_all'], $c['role_id'], $this->_pulse_history_filters());
+
+        header('Content-Type: text/csv; charset=UTF-8');
+        header('Content-Disposition: attachment; filename="task_history_' . $pulse['history_from'] . '_to_' . $pulse['history_to'] . '.csv"');
+        header('Cache-Control: must-revalidate, post-check=0, pre-check=0');
+        header('Expires: 0');
+
+        $output = fopen('php://output', 'w');
+        fprintf($output, chr(0xEF) . chr(0xBB) . chr(0xBF));
+        fputcsv($output, array('Client', 'Project', 'Task Title', 'Task history', 'Date', 'Status', 'By'), ',', '"', '');
+
+        foreach ($pulse['adhoc_history']['items'] as $item) {
+            $row = array(
+                $item['client_name'],
+                $item['project_name'],
+                $item['title'],
+                $item['full_text'],
+                date('Y-m-d H:i', strtotime($item['at'])),
+                $item['status'],
+                $item['user_name'],
+            );
+            foreach ($row as $i => $value) {
+                // Excel would run a cell that starts like a formula.
+                if ($value !== '' && strpos("=+-@\t\r", $value[0]) !== false) {
+                    $row[$i] = "'" . $value;
+                }
+            }
+            fputcsv($output, $row, ',', '"', '');
+        }
+
+        fclose($output);
+        exit;
+    }
+
+    public function daily_pulse()
+    {
+        require_module_access(array('my_works_list', 'my_works'), true);
+        $c = $this->_ctx();
+        $pulse = my_works_build_daily_pulse($this->db, $c['user_id'], $c['can_view_all'], $c['role_id'], $this->_pulse_history_filters());
         $this->load->view('my_works/daily_pulse', array(
             // Filter submit reloads this page, so keep the Updates tab open.
             'updates_active' => $this->input->get('pulse_user') !== null,

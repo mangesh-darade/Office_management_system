@@ -623,6 +623,18 @@ $pulse_count_badge = function ($total) {
           <div class="col-sm-auto">
             <a class="btn btn-sm btn-outline-secondary" href="<?php echo site_url('my-works/daily-pulse?pulse_user=0'); ?>">Reset</a>
           </div>
+          <div class="col-sm-auto">
+            <?php
+              $export_query = http_build_query(array(
+                  'pulse_user'    => $history_user_id,
+                  'pulse_client'  => $history_client_id,
+                  'pulse_project' => $history_project_id,
+                  'pulse_from'    => $history_from,
+                  'pulse_to'      => $history_to,
+              ));
+            ?>
+            <a class="btn btn-sm btn-outline-success" href="<?php echo esc_view(site_url('my-works/daily-pulse/export') . '?' . $export_query, ENT_QUOTES, 'UTF-8'); ?>" title="Download task history"><i class="bi bi-file-earmark-excel me-1"></i>Export Excel</a>
+          </div>
         </form>
         <div class="row g-3">
           <div class="col-lg-6 d-flex flex-column gap-3">
