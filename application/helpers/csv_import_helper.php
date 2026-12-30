@@ -33,7 +33,11 @@ if (!function_exists('csv_import_open')) {
         if (!$handle) {
             return array('ok' => false, 'error' => 'Unable to read uploaded file.');
         }
-        $header = fgetcsv($handle);
+        // Excel files and our own exports start with a BOM; it would hide the first column name.
+        if (fread($handle, 3) !== "\xEF\xBB\xBF") {
+            rewind($handle);
+        }
+        $header = fgetcsv($handle, null, ',', '"', "\\");
         if (!$header || !is_array($header)) {
             fclose($handle);
             return array('ok' => false, 'error' => 'CSV is empty or invalid.');

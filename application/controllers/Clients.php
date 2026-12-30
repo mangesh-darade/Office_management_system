@@ -1491,6 +1491,7 @@ class Clients extends CI_Controller {
         $filters = [
             'status' => $this->input->get('status'),
             'client_type' => $this->input->get('client_type'),
+            'client_version' => $this->input->get('client_version'),
             'search' => $this->input->get('q')
         ];
         $ids_raw = $this->input->get('ids');
@@ -1512,7 +1513,7 @@ class Clients extends CI_Controller {
 
         $output = fopen('php://output', 'w');
         fprintf($output, chr(0xEF) . chr(0xBB) . chr(0xBF));
-        fputcsv($output, array_column($columns, 'header'));
+        fputcsv($output, array_column($columns, 'header'), ',', '"', '');
 
         foreach ($clients as $client) {
             $row = array();
@@ -1520,7 +1521,7 @@ class Clients extends CI_Controller {
                 $field = $col['field'];
                 $row[] = isset($client->$field) ? $client->$field : '';
             }
-            fputcsv($output, $row);
+            fputcsv($output, $row, ',', '"', '');
         }
 
         fclose($output);
@@ -1562,7 +1563,7 @@ class Clients extends CI_Controller {
             $user_id = (int) $this->session->userdata('user_id');
             $now = date('Y-m-d H:i:s');
 
-            while (($row = fgetcsv($opened['handle'])) !== false) {
+            while (($row = fgetcsv($opened['handle'], null, ',', '"', '')) !== false) {
                 $line++;
                 if (($line - 1) > $max_rows) {
                     csv_import_add_row_error($row_errors, $line, 'Import limit is ' . $max_rows . ' rows per file.');
