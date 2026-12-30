@@ -36,7 +36,7 @@ defined('BASEPATH') OR exit('No direct script access allowed');
   $statusRecords = my_works_status_records();
   $statusLabels = my_works_status_labels();
 ?>
-    <form method="post" enctype="multipart/form-data" action="<?php echo site_url('my-works/create'); ?>" id="mw-work-form" class="mw-upload-form">
+    <form method="post" enctype="multipart/form-data" action="<?php echo site_url('my-works/create'); ?>" id="mw-work-form" class="mw-upload-form" data-tinymce-id="mw-new-details">
       <?php $this->load->view('my_works/_csrf'); ?>
       <?php if (!empty($in_popup)): ?><input type="hidden" name="from_popup" value="1"><?php endif; ?>
       <input type="hidden" name="status" value="<?php echo esc_view($status, ENT_QUOTES, 'UTF-8'); ?>">
@@ -81,8 +81,8 @@ defined('BASEPATH') OR exit('No direct script access allowed');
           </div>
 
           <div class="col-12">
-            <label class="form-label mw-create-label" for="mw-form-details">Description</label>
-            <textarea id="mw-form-details" name="details" class="form-control" rows="3" placeholder="Notes, steps, background, or context…"><?php echo esc_view((string) $field('details'), ENT_QUOTES, 'UTF-8'); ?></textarea>
+            <label class="form-label mw-create-label" for="mw-new-details">Description</label>
+            <textarea id="mw-new-details" name="details" class="form-control" rows="3" placeholder="Notes, steps, background, or context…"><?php echo esc_view((string) $field('details'), ENT_QUOTES, 'UTF-8'); ?></textarea>
           </div>
 
           <div class="col-12">
@@ -127,3 +127,34 @@ defined('BASEPATH') OR exit('No direct script access allowed');
     </form>
 
 <script src="<?php echo base_url('assets/js/my-works-attachment.js'); ?>"></script>
+<script src="https://cdn.jsdelivr.net/npm/tinymce@6.8.3/tinymce.min.js" referrerpolicy="origin"></script>
+<script>
+(function () {
+  function initNewEditor() {
+    if (typeof tinymce === 'undefined' || tinymce.get('mw-new-details')) {
+      return;
+    }
+    tinymce.init({
+      selector: '#mw-new-details',
+      menubar: false,
+      statusbar: false,
+      plugins: 'lists link autolink',
+      toolbar: 'bold italic underline | bullist numlist | link | removeformat',
+      placeholder: 'Notes, steps, background, or context…',
+      branding: false,
+      height: 220,
+      width: '100%',
+      convert_urls: false,
+      default_link_target: '_blank',
+      content_style: 'body { font-family: Arial, sans-serif; font-size: 14px; line-height: 1.5; }'
+    });
+  }
+  // Inside the popup the editor is built once the popup is visible, so it gets the right width.
+  var modal = document.getElementById('mwNewWorkModal');
+  if (modal) {
+    modal.addEventListener('shown.bs.modal', initNewEditor);
+  } else {
+    initNewEditor();
+  }
+})();
+</script>

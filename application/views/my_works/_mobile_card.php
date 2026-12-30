@@ -29,7 +29,7 @@
       <?php endif; ?>
     </div>
     <?php if (!empty($r->details)): ?>
-      <p class="small text-muted mb-2"><?php echo esc_view(substr(strip_tags($r->details), 0, 120)); ?></p>
+      <p class="small text-muted mb-2"><?php echo esc_view(mb_substr(html_entity_decode(strip_tags($r->details), ENT_QUOTES, 'UTF-8'), 0, 120, 'UTF-8')); ?></p>
     <?php endif; ?>
     <div class="d-flex flex-wrap gap-1 mb-2">
       <?php if ((int) $r->is_urgent === 1): ?><span class="badge bg-danger">Urgent</span><?php endif; ?>

@@ -461,7 +461,7 @@ if (!function_exists('my_works_overview_item_payload')) {
         $st = isset($row->status) ? (string) $row->status : my_works_status_default_code();
         $wid = (int) $row->id;
         $atts = isset($attachments_map[$wid]) ? $attachments_map[$wid] : array();
-        $details = isset($row->details) ? trim(strip_tags((string) $row->details)) : '';
+        $details = isset($row->details) ? trim(html_entity_decode(strip_tags((string) $row->details), ENT_QUOTES, 'UTF-8')) : '';
         if (strlen($details) > 600) {
             $details = substr($details, 0, 600) . '…';
         }
